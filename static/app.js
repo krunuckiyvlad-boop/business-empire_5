@@ -112,6 +112,7 @@
   const THEMES = [
     ["classic", "🟩 Класична", "#0f5a36"],
     ["city", "🌃 Нічне місто", "#111a45"],
+    ["mafia", "🕶️ Мафія", "#1a1515"],
   ];
   const OLD_THEMES = { table: "classic", casino: "classic", sea: "classic", night: "city" };
   function currentTheme() { const t = store.get("be-theme") || "classic"; return OLD_THEMES[t] || t; }
