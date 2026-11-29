@@ -10,25 +10,106 @@
   <main class="page">
     {% if page == 'home' %}
       <h1>BUSINESS EMPIRE</h1>
-      <p>Будуй свою бізнес-імперію разом із друзями.</p>
+      <p>Будуй свою бізнес-імперію разом із друзями. 2–4 гравці, кожен на своєму телефоні.</p>
       <a class="button" href="{{ url_for('lobby') }}">Грати</a>
 
     {% elif page == 'lobby' %}
       <h1>Лобі</h1>
+
       <section class="card">
         <h2>Створити кімнату</h2>
-        <p class="hint">З'явиться на наступному етапі.</p>
+        <label class="field">
+          <span>Твоє ім'я</span>
+          <input id="create-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Наприклад, Оля">
+        </label>
+
+        <fieldset class="choices">
+          <legend>Режим</legend>
+          <label><input type="radio" name="mode" value="standard" checked><span>Стандартний<small>40 клітинок</small></span></label>
+          <label><input type="radio" name="mode" value="quick"><span>Швидкий<small>32 клітинки</small></span></label>
+        </fieldset>
+
+        <fieldset class="choices">
+          <legend>Стартовий капітал</legend>
+          <div id="capital-options" class="choices-row"></div>
+        </fieldset>
+
+        <fieldset class="choices">
+          <legend>Час на хід</legend>
+          <label><input type="radio" name="timer" value="on" checked><span>З таймером<small>90 секунд</small></span></label>
+          <label><input type="radio" name="timer" value="off"><span>Без таймера<small>гра чекає</small></span></label>
+        </fieldset>
+
+        <button id="create-btn" class="button" type="button">Створити кімнату</button>
+        <p id="create-error" class="error" role="alert"></p>
       </section>
+
       <section class="card">
         <h2>Приєднатися за кодом</h2>
-        <p class="hint">З'явиться на наступному етапі.</p>
+        <label class="field">
+          <span>Код кімнати</span>
+          <input id="join-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Наприклад, K7MX2Q">
+        </label>
+        <button id="join-go" class="button secondary" type="button">Далі</button>
+        <p id="join-error" class="error" role="alert"></p>
       </section>
 
     {% elif page == 'game' %}
-      <header>Кімната <strong>{{ room_code }}</strong></header>
-      <div id="board" class="board" aria-label="Ігрове поле"></div>
-      <section class="card">
-        <p class="hint">З'явиться на наступному етапі.</p>
+      <!-- Вхід у кімнату за посиланням -->
+      <section id="join-view" class="card" hidden>
+        <h1>Кімната <span class="code">{{ room_code }}</span></h1>
+        <p id="join-summary" class="hint"></p>
+        <label class="field">
+          <span>Твоє ім'я</span>
+          <input id="join-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Наприклад, Оля">
+        </label>
+        <button id="join-btn" class="button" type="button">Увійти в кімнату</button>
+        <p id="join-room-error" class="error" role="alert"></p>
+      </section>
+
+      <!-- Очікування гравців -->
+      <section id="wait-view" class="view" hidden>
+        <div class="card">
+          <p class="hint">Код кімнати</p>
+          <p class="code big">{{ room_code }}</p>
+          <label class="field">
+            <span>Посилання для друзів</span>
+            <input id="share-link" type="text" readonly>
+          </label>
+          <button id="share-btn" class="button secondary" type="button">Копіювати посилання</button>
+        </div>
+
+        <div class="card">
+          <h2>Гравці <span id="players-count" class="muted"></span></h2>
+          <ul id="players" class="players"></ul>
+          <p id="room-summary" class="hint"></p>
+        </div>
+
+        <button id="start-btn" class="button" type="button" hidden>Почати гру</button>
+        <p id="wait-hint" class="hint center"></p>
+        <p id="wait-error" class="error" role="alert"></p>
+        <button id="leave-btn" class="button ghost" type="button">Вийти з кімнати</button>
+      </section>
+
+      <!-- Гра почалася -->
+      <section id="play-view" class="view" hidden>
+        <div class="card">
+          <h1>Гра почалася!</h1>
+          <p id="play-summary" class="hint"></p>
+        </div>
+        <div class="card">
+          <h2>Порядок ходів</h2>
+          <ol id="turn-order" class="players numbered"></ol>
+        </div>
+        <div id="board" class="board" aria-label="Ігрове поле"></div>
+        <p class="hint center">Поле і ходи з'являться на наступному етапі.</p>
+      </section>
+
+      <!-- Помилка -->
+      <section id="error-view" class="card" hidden>
+        <h1>Кімната {{ room_code }}</h1>
+        <p id="error-text" class="error"></p>
+        <a class="button" href="{{ url_for('lobby') }}">До лобі</a>
       </section>
     {% endif %}
 
