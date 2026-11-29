@@ -384,7 +384,7 @@
     const shownPos = {};        // де фішки показані на екрані зараз
     let shownInCheck = {};
     let animTimer = null;
-    const STEP_MS = 160;
+    const STEP_MS = 350;        // швидкість ходьби: мілісекунд на одну клітинку
     const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function animateMoves(room) {
@@ -765,7 +765,7 @@
         $("share-link").select();
         btn.textContent = "Виділено — скопіюй вручну";
       }
-      setTimeout(() => { btn.textContent = "Копіювати посилання"; }, 2000);
+      setTimeout(() => { btn.textContent = "Копіювати посилання для друзів"; }, 2000);
     });
 
     $("start-btn").addEventListener("click", async () => {
