@@ -137,6 +137,7 @@
             <h2>Гравці <span class="muted">· по черзі</span></h2>
             <ol id="turn-order" class="players numbered"></ol>
             <p id="play-summary" class="hint small"></p>
+            <button id="resign-btn" class="button ghost resign" type="button" hidden>🏳 Вийти з гри</button>
           </div>
 
           <div id="my-props-card" class="card" hidden>
@@ -159,6 +160,15 @@
           </div>
         </div>
       </section>
+
+      <!-- Картка, яку щойно витягнули -->
+      <div id="card-pop" class="card-pop" hidden>
+        <div class="game-card" role="dialog" aria-live="polite">
+          <p id="card-pop-title" class="game-card-title"></p>
+          <p id="card-pop-text" class="game-card-text"></p>
+          <p id="card-pop-who" class="game-card-who"></p>
+        </div>
+      </div>
 
       <!-- Спливаючі повідомлення -->
       <div id="toasts" class="toasts" aria-live="polite"></div>
