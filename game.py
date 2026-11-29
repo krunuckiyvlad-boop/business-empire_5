@@ -3,7 +3,7 @@
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
 Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
 хід гравця (етап 5), розширення, ліцензії й застава (етап 6), аукціони та
-обмін (етап 7). Далі сюди додаються картки, борги й банкрутство.
+обмін (етап 7), картки, борги й банкрутство (етап 8).
 У грі немає будинків і готелів — лише розширення, Corporation і ліцензії.
 """
 import math
@@ -190,17 +190,14 @@ ICONS = {
 }
 
 
-MORTGAGE_RATE = 0.50   # застава: банк дає 50% ціни
-REDEEM_RATE = 0.55     # викуп: 55% ціни (50% + 10% від суми застави)
+MORTGAGE_RATE = 0.55   # застава: банк дає 55% від ціни + вкладеного в розширення
+MORTGAGE_ROUNDS = 1    # за скільки кіл треба викупити, інакше фірма йде банку
 SELL_RATE = 0.50       # продаж розширення банку: половина кроку
 
 
-def mortgage_value(price):
-    return int(price * MORTGAGE_RATE)
-
-
-def redeem_cost(price):
-    return math.ceil(price * REDEEM_RATE - 1e-9)
+def mortgage_value(price, invested=0):
+    """Скільки дає банк під заставу (і скільки коштує викуп)."""
+    return math.ceil((price + invested) * MORTGAGE_RATE - 1e-9)
 
 
 def board_data(mode):
@@ -210,7 +207,6 @@ def board_data(mode):
         cell = {"pos": i + 1, "icon": ICONS.get(c["name"], ""), **c}
         if "price" in c:
             cell["mortgage"] = mortgage_value(c["price"])
-            cell["redeem"] = redeem_cost(c["price"])
         if "step" in c:
             cell["sell"] = int(c["step"] * SELL_RATE)
         cells.append(cell)
@@ -224,7 +220,58 @@ def board_data(mode):
         "levels": list(MODES[mode]["levels"]),
         "licenses": MODES[mode]["licenses"],
         "pass_start": MODES[mode]["pass_start"],
+        "mortgage_rate": MORTGAGE_RATE,
+        "mortgage_rounds": MORTGAGE_ROUNDS,
+        "cards": {deck: [c["text"] for c in cards] for deck, cards in CARDS.items()},
     }
+
+
+# ---------- Картки (етап 1, «Картки») ----------
+
+CARDS = {
+    CHANCE: [
+        {"id": "c_invest", "text": "Інвестиції: отримайте 100 $"},
+        {"id": "c_contract", "text": "Вигідний контракт: отримайте 80 $"},
+        {"id": "c_subsidy", "text": "Субсидія: отримайте 60 $"},
+        {"id": "c_profit", "text": "Несподіваний прибуток: отримайте 40 $"},
+        {"id": "c_partner", "text": "Партнерство: кожен суперник платить вам 20 $"},
+        {"id": "c_discount", "text": "Знижка 50% на один крок розширення (зберігається до використання)"},
+        {"id": "c_ads", "text": "Реклама: перейдіть на Старт і отримайте виплату за коло"},
+        {"id": "c_pass", "text": "Пропуск перевірки: зберігається до використання"},
+        {"id": "c_refund", "text": "Повернення податку: отримайте 50 $"},
+        {"id": "c_grant", "text": "Грант: отримайте 70 $"},
+        {"id": "c_equipment", "text": "Продаж обладнання: отримайте 30 $"},
+        {"id": "c_dividends", "text": "Дивіденди: отримайте 10 $ за кожну свою клітинку"},
+        {"id": "c_logistics", "text": "Логістика: перейдіть на найближчу транспортну компанію. Вільну можна купити, за чужу — подвійна оренда"},
+        {"id": "c_service", "text": "Сервіс: перейдіть на найближчу комунальну компанію. Вільну можна купити, за чужу — оренда як за 2 компанії"},
+        {"id": "c_trip", "text": "Ділова поїздка: перейдіть на Бізнес-форум. Якщо проходите Старт — отримайте виплату"},
+        {"id": "c_fast", "text": "Швидкий старт: перейдіть на 3 клітинки вперед"},
+    ],
+    EVENT: [
+        {"id": "e_repair", "text": "Ремонт: заплатіть 20 $ за кожне своє розширення (Corporation рахує всі кроки)"},
+        {"id": "e_breakdown", "text": "Поломка обладнання: заплатіть 60 $"},
+        {"id": "e_costs", "text": "Подорожчання витрат: заплатіть 40 $"},
+        {"id": "e_fine", "text": "Штраф: заплатіть 50 $"},
+        {"id": "e_charity", "text": "Благодійний внесок: заплатіть кожному супернику 20 $"},
+        {"id": "e_taxes", "text": "Підвищення податків: кожен гравець платить банку 30 $"},
+        {"id": "e_check", "text": "Перевірка: перейдіть на податкову перевірку без виплати за Старт"},
+        {"id": "e_demand_up", "text": "Попит зріс: ваша оренда вища на 25% до початку вашого наступного ходу"},
+        {"id": "e_upgrade", "text": "Модернізація: заплатіть 30 $ за кожне розширення і 80 $ за кожну Corporation"},
+        {"id": "e_insurance", "text": "Страховий внесок: заплатіть 30 $"},
+        {"id": "e_audit", "text": "Податковий аудит: заплатіть 10% своїх грошей (з округленням до 10)"},
+        {"id": "e_border", "text": "Затор на кордоні: поверніться на 3 клітинки назад"},
+        {"id": "e_demand_down", "text": "Падіння попиту: ваша оренда нижча на 25% до початку вашого наступного ходу"},
+        {"id": "e_license", "text": "Оновлення ліцензії: заплатіть 70 $"},
+        {"id": "e_overpay", "text": "Повернення переплати: отримайте 50 $"},
+        {"id": "e_state", "text": "Державне замовлення: отримайте 100 $"},
+    ],
+}
+CARD_BY_ID = {c["id"]: c for deck in CARDS.values() for c in deck}
+CARD_GAIN = {"c_invest": 100, "c_contract": 80, "c_subsidy": 60, "c_profit": 40, "c_refund": 50,
+             "c_grant": 70, "c_equipment": 30, "e_overpay": 50, "e_state": 100}
+CARD_PAY = {"e_breakdown": 60, "e_costs": 40, "e_fine": 50, "e_insurance": 30, "e_license": 70}
+DECK_TITLES = {CHANCE: "🍀 Можливість", EVENT: "📰 Економічна подія"}
+HELD_CARDS = ("c_pass", "c_discount")   # картки, які лишаються в гравця до використання
 
 
 # Надбавка до стартового капіталу за місце в черзі (етап 1, «Баланс»)
@@ -369,11 +416,20 @@ class Room:
     deadline: float = 0.0                          # коли закінчиться час на хід
     result: dict = field(default_factory=dict)     # підсумок гри
     level: dict = field(default_factory=dict)      # номер клітинки -> рівень (1 = розш. 1, … останній = Corporation)
-    mortgaged: set = field(default_factory=set)    # клітинки в заставі
+    mortgaged: dict = field(default_factory=dict)  # клітинка -> {"amount": сума, "until": коло, до кінця якого викупити}
     licenses: dict = None                          # залишок ліцензій у банку (лише стандартний режим)
     auction: dict = None                           # аукціон, що йде зараз
     trade: dict = None                             # пропозиція обміну, що чекає відповіді
     trades_this_turn: int = 0
+    # Етап 8: картки, борги, банкрутство
+    decks: dict = field(default_factory=dict)      # колода -> список id карток (верх — перший)
+    held: dict = field(default_factory=dict)       # id гравця -> {"c_pass": n, "c_discount": n}
+    last_card: dict = None                         # остання витягнута картка (для показу всім)
+    cards_drawn: int = 0
+    rent_mod: dict = field(default_factory=dict)   # id власника -> множник оренди (1.25 / 0.75)
+    debts: dict = field(default_factory=dict)      # id боржника -> {"creditor": id або None, "deadline": час}
+    creditor_of: dict = field(default_factory=dict)  # кому гравець заборгував останнім
+    out: list = field(default_factory=list)        # банкрути
 
     def setup_game(self):
         """Стартові гроші з надбавкою за чергу й усі фішки на «Старті»."""
@@ -384,6 +440,11 @@ class Room:
             self.position[pid] = 1
         lic = MODES[self.mode]["licenses"]
         self.licenses = dict(lic) if lic else None
+        for deck, cards in CARDS.items():
+            ids = [c["id"] for c in cards]
+            _rng.shuffle(ids)
+            self.decks[deck] = ids
+        self.held = {pid: {} for pid in self.turn_order}
         self.turn_index = 0
         self.round = 1
         self.phase = PH_ROLL
@@ -459,8 +520,15 @@ class Room:
     def rent_for(self, pos, dice_total):
         cell = self._cell(pos)
         owner_id = self.owner.get(pos)
-        if owner_id is None or pos in self.mortgaged:
+        if owner_id is None:
             return 0
+        rent = self._base_rent(pos, cell, owner_id, dice_total)
+        mod = self.rent_mod.get(owner_id)
+        if mod:
+            rent = int(round(rent * mod / 5.0)) * 5   # картки «Попит»: округлення до 5
+        return rent
+
+    def _base_rent(self, pos, cell, owner_id, dice_total):
         if cell["type"] == BUSINESS:
             lvl = self.level.get(pos, 0)
             if lvl:
@@ -474,6 +542,8 @@ class Room:
         if cell["type"] == UTILITY:
             return dice_total * UTILITY_MULT[self.mode][self._count_owned(owner_id, UTILITY) - 1]
         return 0
+
+    _special_rent = None   # оренда, яку задає картка (подвійна за транспорт тощо)
 
     def _land(self, pid, dice_total):
         pos = self.position[pid]
@@ -493,21 +563,20 @@ class Room:
                 return
             if owner_id == pid:
                 self._say(f"{name} стає на свою клітинку {place}.")
-            elif pos in self.mortgaged:
-                self._say(f"{name} стає на {place}. Вона в заставі — оренди немає.")
             else:
-                rent = self.rent_for(pos, dice_total)
-                self.money[pid] -= rent
-                self.money[owner_id] += rent
+                rent = self._special_rent if self._special_rent is not None else self.rent_for(pos, dice_total)
+                self._pay(pid, rent, owner_id)
                 self._say(f"{name} стає на {place} і платить {self._name(owner_id)} оренду {rent} $.")
         elif t in (TAX, FINE):
-            self.money[pid] -= cell["amount"]
+            self._pay(pid, cell["amount"])
             self._say(f"{name} стає на {place} і платить банку {cell['amount']} $.")
         elif t == GO_TO_CHECK:
             self._send_to_check(pid)
             self._say(f"{name} стає на {place} і йде на податкову перевірку.")
         elif t in (CHANCE, EVENT):
-            self._say(f"{name} стає на {place}. Картки з'являться на наступних етапах.")
+            self._say(f"{name} стає на {place} і бере картку.")
+            if self._draw(pid, t, dice_total):
+                return   # картка перемістила фішку — нова клітинка вже оброблена
         else:
             self._say(f"{name} стає на {place}.")
         self._after_resolution()
@@ -521,6 +590,7 @@ class Room:
     def roll(self, pid, dice=None):
         self._require_turn(pid, PH_ROLL)
         self._no_trade()
+        self._no_debts()
         d1, d2 = dice if dice else (_rng.randint(1, 6), _rng.randint(1, 6))
         self.dice = [d1, d2]
         total, double = d1 + d2, d1 == d2
@@ -540,7 +610,7 @@ class Room:
                 return
             else:
                 del self.in_check[pid]
-                self.money[pid] -= CHECK_EXIT_FEE
+                self._pay(pid, CHECK_EXIT_FEE)
                 self._say(f"{name} кидає {d1}+{d2} — третя спроба невдала, платить {CHECK_EXIT_FEE} $ і йде далі.")
             self._move(pid, total)
             self._land(pid, total)
@@ -562,9 +632,23 @@ class Room:
         self._require_turn(pid, PH_ROLL)
         if pid not in self.in_check:
             raise GameError("Ти не на перевірці")
+        if self.money[pid] < CHECK_EXIT_FEE:
+            raise GameError(f"Не вистачає грошей: потрібно {CHECK_EXIT_FEE} $")
         del self.in_check[pid]
-        self.money[pid] -= CHECK_EXIT_FEE
+        self._pay(pid, CHECK_EXIT_FEE)
         self._say(f"{self._name(pid)} платить {CHECK_EXIT_FEE} $ і виходить з перевірки.")
+        self._touch()
+
+    def use_pass(self, pid):
+        """Картка «Пропуск перевірки»: вийти безкоштовно."""
+        self._require_turn(pid, PH_ROLL)
+        if pid not in self.in_check:
+            raise GameError("Ти не на перевірці")
+        if not self.held.get(pid, {}).get("c_pass"):
+            raise GameError("У тебе немає картки «Пропуск перевірки»")
+        del self.in_check[pid]
+        self._release_card(pid, "c_pass")
+        self._say(f"{self._name(pid)} використовує картку «Пропуск перевірки» і виходить.")
         self._touch()
 
     def buy(self, pid):
@@ -609,13 +693,13 @@ class Room:
     def _auction_left(self):
         """Хто ще може перебити ставку."""
         a = self.auction
-        return [p for p in self.turn_order if p not in a["passed"] and p != a["leader"]]
+        return [p for p in self.active() if p not in a["passed"] and p != a["leader"]]
 
     def bid(self, pid, step):
         a = self.auction
         if self.status != PLAYING or not a:
             raise GameError("Аукціону зараз немає")
-        if pid not in self.turn_order:
+        if pid not in self.active():
             raise GameError("Ти не граєш у цій кімнаті")
         # Перша ставка може бути рівно стартовою ціною (step = 0)
         steps = (0,) + BID_STEPS if a["leader"] is None else BID_STEPS
@@ -657,7 +741,7 @@ class Room:
         cell = self._cell(a["pos"])
         place = f"{ICONS.get(cell['name'], '')} {cell['name']}".strip()
         if a["leader"]:
-            self.money[a["leader"]] -= a["price"]
+            self._pay(a["leader"], a["price"])
             self.owner[a["pos"]] = a["leader"]
             self._say(f"🔨 Продано! {self._name(a['leader'])} купує {place} за {a['price']} $.")
         else:
@@ -675,9 +759,9 @@ class Room:
             return f"{cell['name']}: спершу продай розширення в цій групі"
         return None
 
-    @staticmethod
-    def _trade_fee(cell):
-        return math.ceil(mortgage_value(cell["price"]) * TRADE_FEE_RATE - 1e-9)
+    def _trade_fee(self, pos):
+        """10% від суми застави — платить новий власник заставленої клітинки."""
+        return math.ceil(self.mortgaged[pos]["amount"] * TRADE_FEE_RATE - 1e-9)
 
     def _clean_cells(self, cells, owner_id):
         if not isinstance(cells, list) or len(cells) > 40:
@@ -709,8 +793,8 @@ class Room:
         a, b = t["from"], t["to"]
         self._clean_cells(t["give"], a)
         self._clean_cells(t["get"], b)
-        fee_a = sum(self._trade_fee(self._cell(p)) for p in t["get"] if p in self.mortgaged)
-        fee_b = sum(self._trade_fee(self._cell(p)) for p in t["give"] if p in self.mortgaged)
+        fee_a = sum(self._trade_fee(p) for p in t["get"] if p in self.mortgaged)
+        fee_b = sum(self._trade_fee(p) for p in t["give"] if p in self.mortgaged)
         if self.money[a] < t["give_money"] + fee_a:
             raise GameError(f"У {self._name(a)} не вистачає грошей на обмін")
         if self.money[b] < t["get_money"] + fee_b:
@@ -727,8 +811,9 @@ class Room:
             raise GameError(f"За один хід — не більше {MAX_TRADES_PER_TURN} пропозицій обміну")
         if not isinstance(offer, dict):
             raise GameError("Невірна пропозиція")
+        self._no_debts()
         to = offer.get("to")
-        if to not in self.turn_order or to == pid:
+        if to not in self.active() or to == pid:
             raise GameError("Обери гравця для обміну")
         t = {
             "from": pid, "to": to,
@@ -782,7 +867,14 @@ class Room:
         self._touch()
 
     def tick_timers(self, now):
-        """Аукціон і обмін мають власний час. Повертає True, якщо щось змінилося."""
+        """Аукціон, обмін і борги мають власний час. Повертає True, якщо щось змінилося."""
+        expired = [pid for pid, d in self.debts.items() if d["deadline"] and d["deadline"] <= now]
+        if expired:
+            for pid in expired:
+                if pid in self.debts:
+                    self._liquidate(pid)
+            self._settle()
+            return True
         if self.auction and self.auction["deadline"] <= now:
             self._finish_auction()
             return True
@@ -799,7 +891,10 @@ class Room:
     # ---------- розширення, ліцензії, застава (етап 6) ----------
 
     def _my_cell(self, pid, pos, types=(BUSINESS, TRANSPORT, UTILITY)):
-        self._require_turn(pid)
+        if pid in self.debts and self.status == PLAYING:
+            pass   # боржник може продавати й закладати не у свій хід
+        else:
+            self._require_turn(pid)
         if isinstance(pos, bool) or not isinstance(pos, int) or not 1 <= pos <= len(self._cells()):
             raise GameError("Невідома клітинка")
         cell = self._cell(pos)
@@ -831,8 +926,9 @@ class Room:
             return "Тут уже Corporation"
         if lvl > min(self.level.get(g, 0) for g in group):
             return "Розширюй групу рівномірно: спершу інші клітинки"
-        if self.money[pid] < cell["step"]:
-            return f"Не вистачає грошей: потрібно {cell['step']} $"
+        step = cell["step"] // 2 if self.held.get(pid, {}).get("c_discount") else cell["step"]
+        if self.money[pid] < step:
+            return f"Не вистачає грошей: потрібно {step} $"
         if self.licenses is not None:
             kind = "corporation" if lvl + 1 == self._max_level() else "expansion"
             if self.licenses[kind] < 1:
@@ -845,6 +941,8 @@ class Room:
         lvl = self.level.get(pos, 0)
         if cell["type"] != BUSINESS or not lvl:
             return "Тут немає розширень"
+        if pos in self.mortgaged:
+            return "Фірма в заставі — спершу викупи її"
         group = self._group(cell["group"])
         if lvl < max(self.level.get(g, 0) for g in group):
             return "Продавай рівномірно: спершу з інших клітинок групи"
@@ -855,12 +953,13 @@ class Room:
         return None
 
     def mortgage_error(self, pid, pos):
-        cell = self._cell(pos)
         if pos in self.mortgaged:
             return "Клітинка вже в заставі"
-        if cell["type"] == BUSINESS and any(self.level.get(g, 0) for g in self._group(cell["group"])):
-            return "Спершу продай розширення в цій групі"
         return None
+
+    def mortgage_amount(self, pos):
+        cell = self._cell(pos)
+        return mortgage_value(cell["price"], cell.get("step", 0) * self.level.get(pos, 0))
 
     def build(self, pid, pos):
         cell = self._my_cell(pid, pos, (BUSINESS,))
@@ -868,7 +967,12 @@ class Room:
         if err:
             raise GameError(err)
         lvl = self.level.get(pos, 0) + 1
-        self.money[pid] -= cell["step"]
+        cost = cell["step"]
+        discount = bool(self.held.get(pid, {}).get("c_discount"))
+        if discount:
+            cost = cell["step"] // 2
+            self._release_card(pid, "c_discount")
+        self.money[pid] -= cost
         self.level[pos] = lvl
         if self.licenses is not None:
             if lvl == self._max_level():
@@ -877,7 +981,8 @@ class Room:
             else:
                 self.licenses["expansion"] -= 1
         self._say(f"{self._name(pid)} будує {self._level_name(lvl)}: "
-                  f"{ICONS.get(cell['name'], '')} {cell['name']} (−{cell['step']} $).")
+                  f"{ICONS.get(cell['name'], '')} {cell['name']} (−{cost} $"
+                  + (", картка знижки 50%" if discount else "") + ").")
 
     def sell(self, pid, pos):
         cell = self._my_cell(pid, pos, (BUSINESS,))
@@ -904,25 +1009,27 @@ class Room:
         err = self.mortgage_error(pid, pos)
         if err:
             raise GameError(err)
-        money = mortgage_value(cell["price"])
-        self.mortgaged.add(pos)
+        money = self.mortgage_amount(pos)
+        self.mortgaged[pos] = {"amount": money, "until": self.round + MORTGAGE_ROUNDS}
         self.money[pid] += money
-        self._say(f"{self._name(pid)} закладає {cell['name']} (+{money} $).")
+        self._say(f"{self._name(pid)} закладає {cell['name']} (+{money} $). "
+                  f"Викупити до кінця свого ходу в колі {self.round + MORTGAGE_ROUNDS}.")
 
     def redeem(self, pid, pos):
         cell = self._my_cell(pid, pos)
         if pos not in self.mortgaged:
             raise GameError("Клітинка не в заставі")
-        cost = redeem_cost(cell["price"])
+        cost = self.mortgaged[pos]["amount"]
         if self.money[pid] < cost:
             raise GameError(f"Не вистачає грошей: потрібно {cost} $")
-        self.mortgaged.discard(pos)
+        del self.mortgaged[pos]
         self.money[pid] -= cost
         self._say(f"{self._name(pid)} викуповує {cell['name']} (−{cost} $).")
 
     def end_turn(self, pid):
         self._require_turn(pid, PH_END)
         self._no_trade()
+        self._no_debts()
         self._next_turn()
 
     def _next_turn(self):
@@ -931,14 +1038,28 @@ class Room:
         self.pending = 0
         self.trade = None
         self.trades_this_turn = 0
-        self.turn_index = (self.turn_index + 1) % len(self.turn_order)
-        if self.turn_index == 0:
-            self.round += 1
-            if self.round > round_limit(self.mode, len(self.turn_order)):
-                self._finish()
-                return
+        self._expire_mortgages(self.current_id())
+        if self.status != PLAYING:
+            return
+        for _ in range(len(self.turn_order)):
+            self.turn_index = (self.turn_index + 1) % len(self.turn_order)
+            if self.turn_index == 0:
+                self.round += 1
+                if self.round > round_limit(self.mode, len(self.turn_order)):
+                    self._finish()
+                    return
+            if self.current_id() not in self.out:
+                break
+        self.rent_mod.pop(self.current_id(), None)   # «Попит» діє до початку свого ходу
         self.phase = PH_ROLL
         self._touch()
+
+    def _expire_mortgages(self, pid):
+        """Застава не викуплена за коло — фірма переходить банку."""
+        for pos in [p for p, m in self.mortgaged.items() if self.owner.get(p) == pid and m["until"] <= self.round]:
+            cell = self._cell(pos)
+            self._to_bank(pos)
+            self._say(f"🏦 {self._name(pid)} не викупив {cell['name']} — фірма переходить банку.")
 
     def timeout(self):
         """Час на хід вийшов: хід переходить до наступного гравця."""
@@ -949,6 +1070,225 @@ class Room:
         self._say(f"Час {self._name(pid)} вийшов, хід переходить далі.")
         self._next_turn()
 
+    # ---------- картки, борги, банкрутство (етап 8) ----------
+
+    def active(self):
+        """Гравці, які ще в грі (не банкрути)."""
+        return [p for p in self.turn_order if p not in self.out]
+
+    def _pay(self, pid, amount, to=None):
+        """Платіж. Якщо грошей не вистачає, баланс стає мінусовим — це борг."""
+        if amount <= 0:
+            return
+        self.money[pid] -= amount
+        if to is not None:
+            self.money[to] += amount
+        if self.money[pid] < 0:
+            self.creditor_of[pid] = to
+
+    def _no_debts(self):
+        if self.debts:
+            names = ", ".join(self._name(p) for p in self.debts)
+            raise GameError(f"Зачекай: {names} розраховується з боргом")
+
+    def _release_card(self, pid, card_id):
+        """Збережена картка використана — повертається вниз своєї колоди."""
+        self.held[pid][card_id] -= 1
+        self.decks[CHANCE if card_id.startswith("c_") else EVENT].append(card_id)
+
+    def _nearest(self, pid, cell_type):
+        size = len(self._cells())
+        pos = self.position[pid]
+        for step in range(1, size + 1):
+            if self._cell((pos - 1 + step) % size + 1)["type"] == cell_type:
+                return step
+        return 0
+
+    def _go(self, pid, steps, dice_total, special_rent=None):
+        """Картка рухає фішку вперед і обробляє нову клітинку."""
+        self._move(pid, steps)
+        target = self.position[pid]
+        owner_id = self.owner.get(target)
+        if special_rent and owner_id not in (None, pid):
+            self._special_rent = special_rent(target, owner_id)
+        try:
+            self._land(pid, dice_total)
+        finally:
+            self._special_rent = None
+        return True
+
+    def _draw(self, pid, deck, dice_total):
+        """Тягне картку. Повертає True, якщо фішка перемістилася і нова клітинка вже оброблена."""
+        cards = self.decks[deck]
+        card_id = cards.pop(0)
+        if card_id not in HELD_CARDS:
+            cards.append(card_id)
+        card = CARD_BY_ID[card_id]
+        self.cards_drawn += 1
+        self.last_card = {"deck": deck, "title": DECK_TITLES[deck], "text": card["text"],
+                          "pid": pid, "n": self.cards_drawn}
+        name = self._name(pid)
+        self._say(f"{DECK_TITLES[deck]} для {name}: {card['text']}")
+        others = [p for p in self.active() if p != pid]
+        size = len(self._cells())
+
+        if card_id in CARD_GAIN:
+            self.money[pid] += CARD_GAIN[card_id]
+        elif card_id in CARD_PAY:
+            self._pay(pid, CARD_PAY[card_id])
+        elif card_id in HELD_CARDS:
+            self.held.setdefault(pid, {})
+            self.held[pid][card_id] = self.held[pid].get(card_id, 0) + 1
+        elif card_id == "c_partner":
+            for p in others:
+                self._pay(p, 20, pid)
+        elif card_id == "e_charity":
+            for p in others:
+                self._pay(pid, 20, p)
+        elif card_id == "e_taxes":
+            for p in self.active():
+                self._pay(p, 30)
+        elif card_id == "c_dividends":
+            self.money[pid] += 10 * sum(1 for o in self.owner.values() if o == pid)
+        elif card_id == "e_repair":
+            steps = sum(self.level.get(pos, 0) for pos, o in self.owner.items() if o == pid)
+            self._pay(pid, 20 * steps)
+        elif card_id == "e_upgrade":
+            total = 0
+            for pos, o in self.owner.items():
+                lvl = self.level.get(pos, 0)
+                if o == pid and lvl:
+                    total += 80 if lvl == self._max_level() else 30 * lvl
+            self._pay(pid, total)
+        elif card_id == "e_audit":
+            if self.money[pid] > 0:
+                self._pay(pid, int(round(self.money[pid] * 0.1 / 10.0)) * 10)
+        elif card_id in ("e_demand_up", "e_demand_down"):
+            self.rent_mod[pid] = 1.25 if card_id == "e_demand_up" else 0.75
+        elif card_id == "e_check":
+            self._send_to_check(pid)
+        elif card_id == "c_ads":
+            self.position[pid] = 1
+            self.money[pid] += MODES[self.mode]["pass_start"]
+        elif card_id == "c_trip":
+            forum = next(i + 1 for i, c in enumerate(self._cells()) if c["type"] == FORUM)
+            return self._go(pid, (forum - self.position[pid]) % size or size, dice_total)
+        elif card_id == "c_fast":
+            return self._go(pid, 3, dice_total)
+        elif card_id == "e_border":
+            self.position[pid] = (self.position[pid] - 1 - 3) % size + 1   # назад — без виплати за Старт
+            self._land(pid, dice_total)
+            return True
+        elif card_id == "c_logistics":
+            return self._go(pid, self._nearest(pid, TRANSPORT), dice_total,
+                            lambda pos, o: 2 * self.rent_for(pos, dice_total))
+        elif card_id == "c_service":
+            mult = UTILITY_MULT[self.mode][min(1, len(UTILITY_MULT[self.mode]) - 1)]
+            return self._go(pid, self._nearest(pid, UTILITY), dice_total,
+                            lambda pos, o: dice_total * mult)
+        return False
+
+    def _settle(self):
+        """Хто пішов у мінус — боржник; хто вийшов у плюс — розрахувався."""
+        had = bool(self.debts)
+        for pid in self.active():
+            if self.money[pid] < 0 and pid not in self.debts:
+                self.debts[pid] = {
+                    "creditor": self.creditor_of.get(pid),
+                    "deadline": time.time() + DEBT_SECONDS if self.timer else 0.0,
+                }
+                self._say(f"💸 {self._name(pid)}: борг {-self.money[pid]} $. "
+                          f"Продай розширення або заклади фірми, щоб розрахуватися.")
+            elif self.money[pid] >= 0 and pid in self.debts:
+                del self.debts[pid]
+                self.creditor_of.pop(pid, None)
+                self._say(f"✅ {self._name(pid)} розрахувався з боргом.")
+        if self.debts:
+            self.deadline = 0.0          # поки є борги, час на хід стоїть
+        elif had and self.status == PLAYING and not self.auction and not self.trade:
+            self._touch()
+
+    def _clear_levels(self, pos):
+        """Розширення клітинки зникають, ліцензії повертаються в банк."""
+        lvl = self.level.pop(pos, 0)
+        if lvl and self.licenses is not None:
+            if lvl == self._max_level():
+                self.licenses["corporation"] += 1
+            else:
+                self.licenses["expansion"] += lvl
+
+    def _to_bank(self, pos):
+        self._clear_levels(pos)
+        self.owner.pop(pos, None)
+        self.mortgaged.pop(pos, None)
+
+    def _liquidate(self, pid):
+        """Час на борг вийшов: сервер сам закладає фірми, а якщо мало — банкрутство."""
+        cells = sorted((pos for pos, o in self.owner.items() if o == pid and pos not in self.mortgaged),
+                       key=self.mortgage_amount, reverse=True)
+        for pos in cells:
+            if self.money[pid] >= 0:
+                break
+            amount = self.mortgage_amount(pos)
+            self.mortgaged[pos] = {"amount": amount, "until": self.round + MORTGAGE_ROUNDS}
+            self.money[pid] += amount
+            self._say(f"⏱ Час на борг вийшов: {self._cell(pos)['name']} закладено (+{amount} $).")
+        if self.money[pid] < 0:
+            self._bankrupt(pid, self.debts.get(pid, {}).get("creditor"))
+
+    def resign(self, pid):
+        """«Вийти з гри» або «Оголосити банкрутство»."""
+        if self.status != PLAYING or pid not in self.active():
+            raise GameError("Ти вже не в грі")
+        creditor = self.debts[pid]["creditor"] if pid in self.debts else None
+        self._bankrupt(pid, creditor)
+
+    def _bankrupt(self, pid, creditor):
+        name = self._name(pid)
+        was_current = pid == self.current_id()
+        cells = [pos for pos, o in self.owner.items() if o == pid]
+        for pos in cells:   # розширення продаються банку за половину кроку
+            lvl = self.level.get(pos, 0)
+            if lvl and pos not in self.mortgaged:
+                self.money[pid] += int(self._cell(pos)["step"] * SELL_RATE) * lvl
+            self._clear_levels(pos)
+        held = self.held.get(pid, {})
+        if creditor is not None and creditor in self.active() and creditor != pid:
+            self.money[creditor] += self.money[pid]   # мінус боржника — збиток кредитора
+            for pos in cells:
+                self.owner[pos] = creditor
+                if pos in self.mortgaged:
+                    self._pay(creditor, self._trade_fee(pos))
+            for card_id, n in held.items():
+                if n:
+                    self.held.setdefault(creditor, {})
+                    self.held[creditor][card_id] = self.held[creditor].get(card_id, 0) + n
+            self._say(f"💀 {name} — банкрут. Усе майно переходить до {self._name(creditor)}.")
+        else:
+            for pos in cells:
+                self._to_bank(pos)
+            for card_id, n in held.items():
+                for _ in range(n):
+                    self.decks[CHANCE if card_id.startswith("c_") else EVENT].append(card_id)
+            self._say(f"💀 {name} — банкрут. Фірми повертаються в банк і знову вільні.")
+        self.held[pid] = {}
+        self.money[pid] = 0
+        self.out.append(pid)
+        for d in (self.debts, self.creditor_of, self.in_check, self.rent_mod):
+            d.pop(pid, None)
+        if self.trade and pid in (self.trade["from"], self.trade["to"]):
+            self.trade = None
+        if self.auction and pid not in self.auction["passed"]:
+            self.auction["passed"].append(pid)
+            if not self._auction_left():
+                self._finish_auction()
+        if len(self.active()) <= 1:
+            self._finish()
+            return
+        if was_current:
+            self.phase = PH_END
+            self._next_turn()
+
     # ---------- кінець гри ----------
 
     def capital(self, pid):
@@ -958,18 +1298,23 @@ class Room:
             if o != pid:
                 continue
             cell = self._cell(pos)
-            total += cell["price"] - (mortgage_value(cell["price"]) if pos in self.mortgaged else 0)
-            total += cell.get("step", 0) * self.level.get(pos, 0)
+            total += cell["price"] + cell.get("step", 0) * self.level.get(pos, 0)
+            if pos in self.mortgaged:
+                total -= self.mortgaged[pos]["amount"]   # борг банку за заставу
         return total
 
     def _finish(self):
         self.status = FINISHED
-        self.round = round_limit(self.mode, len(self.turn_order))
+        self.round = min(self.round, round_limit(self.mode, len(self.turn_order)))
         self.deadline = 0.0
+        self.debts = {}
+        self.auction = None
+        self.trade = None
         ranking = sorted(
-            ({"id": pid, "capital": self.capital(pid), "money": self.money[pid]} for pid in self.turn_order),
+            ({"id": pid, "capital": self.capital(pid), "money": self.money[pid]} for pid in self.active()),
             key=lambda r: (r["capital"], r["money"]), reverse=True,
         )
+        ranking += [{"id": pid, "capital": 0, "money": 0, "bankrupt": True} for pid in reversed(self.out)]
         best = (ranking[0]["capital"], ranking[0]["money"])
         winners = [r["id"] for r in ranking if (r["capital"], r["money"]) == best]
         self.result = {"ranking": ranking, "winners": winners}
@@ -1017,7 +1362,14 @@ class Room:
             "check_attempts": CHECK_MAX_ATTEMPTS,
             "result": self.result or None,
             "level": {str(pos): lvl for pos, lvl in self.level.items()},
-            "mortgaged": sorted(self.mortgaged),
+            "mortgaged": {str(pos): dict(m) for pos, m in self.mortgaged.items()},
+            "held": {pid: {k: v for k, v in h.items() if v} for pid, h in self.held.items()},
+            "last_card": dict(self.last_card) if self.last_card else None,
+            "rent_mod": dict(self.rent_mod),
+            "debts": {pid: {"creditor": d["creditor"],
+                            "seconds_left": max(0, round(d["deadline"] - time.time())) if d["deadline"] else None}
+                      for pid, d in self.debts.items()},
+            "out": list(self.out),
             "licenses": dict(self.licenses) if self.licenses is not None else None,
             "auction": self._timed(self.auction),
             "trade": self._timed(self.trade),
@@ -1129,8 +1481,8 @@ class RoomManager:
             player.connected = value
             return room
 
-    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "skip", "end_turn",
-                      "pass_bid", "accept_trade", "decline_trade", "cancel_trade"}
+    SIMPLE_ACTIONS = {"roll", "pay_check", "use_pass", "buy", "decline", "skip", "end_turn",
+                      "pass_bid", "accept_trade", "decline_trade", "cancel_trade", "resign"}
     CELL_ACTIONS = {"build", "sell", "mortgage", "redeem"}   # потрібен номер клітинки
 
     def act(self, code, player_id, action, pos=None, data=None):
@@ -1148,6 +1500,8 @@ class RoomManager:
                 room.propose_trade(player_id, data.get("offer"))
             else:
                 raise GameError("Невідома дія")
+            if room.status == PLAYING:
+                room._settle()
             return room
 
     def tick(self, now=None):
