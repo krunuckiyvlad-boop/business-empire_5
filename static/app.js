@@ -291,6 +291,7 @@
         dot.className = "token" + (id === current ? " current" : "");
         dot.style.background = p.color;
         dot.title = p.name;
+        dot.textContent = p.name.trim().charAt(0).toUpperCase();
         cellEl.appendChild(dot);
       });
     }
@@ -677,7 +678,7 @@
         $("share-link").select();
         btn.textContent = "Виділено — скопіюй вручну";
       }
-      setTimeout(() => { btn.textContent = "Копіювати посилання для друзів"; }, 2000);
+      setTimeout(() => { btn.textContent = "Копіювати посилання"; }, 2000);
     });
 
     $("start-btn").addEventListener("click", async () => {
