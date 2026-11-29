@@ -2,19 +2,36 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5a36">
   <title>{% if page == 'game' %}Кімната {{ room_code }} — {% elif page == 'lobby' %}Лобі — {% endif %}BUSINESS EMPIRE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body data-page="{{ page }}" data-room="{{ room_code or '' }}">
+<body class="page-{{ page }}" data-page="{{ page }}" data-room="{{ room_code or '' }}">
   <main class="page">
     {% if page == 'home' %}
-      <h1>BUSINESS EMPIRE</h1>
-      <p>Будуй свою бізнес-імперію разом із друзями. 2–4 гравці, кожен на своєму телефоні.</p>
-      <a class="button" href="{{ url_for('lobby') }}">Грати</a>
+      <section class="hero">
+        <div class="dice-pair" aria-hidden="true">
+          <div class="die"><span class="pip" style="grid-area:1/1"></span><span class="pip" style="grid-area:2/2"></span><span class="pip" style="grid-area:3/3"></span></div>
+          <div class="die"><span class="pip" style="grid-area:1/1"></span><span class="pip" style="grid-area:1/3"></span><span class="pip" style="grid-area:2/2"></span><span class="pip" style="grid-area:3/1"></span><span class="pip" style="grid-area:3/3"></span></div>
+        </div>
+        <h1 class="title">BUSINESS<br>EMPIRE</h1>
+        <p>Купуй бізнеси, збирай групи, розширюйся до Corporation. Гра для 2–4 друзів, кожен грає на своєму телефоні чи ноутбуці.</p>
+      </section>
+      <a class="button gold" href="{{ url_for('lobby') }}">Грати</a>
+      <section class="card">
+        <ul class="feature-list">
+          <li><span class="bullet">1</span><div><b>Створи кімнату</b>Обери режим і стартовий капітал.</div></li>
+          <li><span class="bullet">2</span><div><b>Поклич друзів</b>Надішли їм посилання або код із 6 символів.</div></li>
+          <li><span class="bullet">3</span><div><b>Грайте</b>Кидайте кубики, купуйте й збирайте оренду.</div></li>
+        </ul>
+      </section>
 
     {% elif page == 'lobby' %}
-      <h1>Лобі</h1>
+      <h1 class="on-felt">Нова гра</h1>
 
       <section class="card">
         <h2>Створити кімнату</h2>
@@ -25,8 +42,8 @@
 
         <fieldset class="choices">
           <legend>Режим</legend>
-          <label><input type="radio" name="mode" value="standard" checked><span>Стандартний<small>40 клітинок</small></span></label>
-          <label><input type="radio" name="mode" value="quick"><span>Швидкий<small>32 клітинки</small></span></label>
+          <label><input type="radio" name="mode" value="standard" checked><span>Стандартний<small>40 клітинок · довша гра</small></span></label>
+          <label><input type="radio" name="mode" value="quick"><span>Швидкий<small>32 клітинки · 30–45 хв</small></span></label>
         </fieldset>
 
         <fieldset class="choices">
@@ -45,93 +62,6 @@
       </section>
 
       <section class="card">
-        <h2>Приєднатися за кодом</h2>
+        <h2>Є код від друга?</h2>
         <label class="field">
           <span>Код кімнати</span>
-          <input id="join-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Наприклад, K7MX2Q">
-        </label>
-        <button id="join-go" class="button secondary" type="button">Далі</button>
-        <p id="join-error" class="error" role="alert"></p>
-      </section>
-
-    {% elif page == 'game' %}
-      <!-- Вхід у кімнату за посиланням -->
-      <section id="join-view" class="card" hidden>
-        <h1>Кімната <span class="code">{{ room_code }}</span></h1>
-        <p id="join-summary" class="hint"></p>
-        <label class="field">
-          <span>Твоє ім'я</span>
-          <input id="join-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Наприклад, Оля">
-        </label>
-        <button id="join-btn" class="button" type="button">Увійти в кімнату</button>
-        <p id="join-room-error" class="error" role="alert"></p>
-      </section>
-
-      <!-- Очікування гравців -->
-      <section id="wait-view" class="view" hidden>
-        <div class="card">
-          <p class="hint">Код кімнати</p>
-          <p class="code big">{{ room_code }}</p>
-          <label class="field">
-            <span>Посилання для друзів</span>
-            <input id="share-link" type="text" readonly>
-          </label>
-          <button id="share-btn" class="button secondary" type="button">Копіювати посилання</button>
-        </div>
-
-        <div class="card">
-          <h2>Гравці <span id="players-count" class="muted"></span></h2>
-          <ul id="players" class="players"></ul>
-          <p id="room-summary" class="hint"></p>
-        </div>
-
-        <button id="start-btn" class="button" type="button" hidden>Почати гру</button>
-        <p id="wait-hint" class="hint center"></p>
-        <p id="wait-error" class="error" role="alert"></p>
-        <button id="leave-btn" class="button ghost" type="button">Вийти з кімнати</button>
-      </section>
-
-      <!-- Гра почалася -->
-      <section id="play-view" class="view" hidden>
-        <div id="board" class="board" aria-label="Ігрове поле">
-          <div id="board-center" class="board-center">
-            <p class="logo">BUSINESS<br>EMPIRE</p>
-            <p id="turn-info" class="turn-info"></p>
-            <p id="round-info" class="hint small"></p>
-          </div>
-        </div>
-        <div class="card">
-          <h2>Гравці <span class="muted">у порядку ходів</span></h2>
-          <ol id="turn-order" class="players numbered"></ol>
-          <p id="play-summary" class="hint small"></p>
-        </div>
-        <p class="hint center">Торкнись клітинки, щоб відкрити її картку. Кубики й ходи з'являться на етапі 5.</p>
-      </section>
-
-      <!-- Картка клітинки -->
-      <div id="cell-sheet" class="sheet" hidden>
-        <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-          <div id="sheet-stripe" class="sheet-stripe"></div>
-          <h2 id="sheet-title"></h2>
-          <p id="sheet-sub" class="hint"></p>
-          <table id="sheet-table" class="rents"></table>
-          <p id="sheet-note" class="hint"></p>
-          <p id="sheet-here" class="hint"></p>
-          <button id="sheet-close" class="button secondary" type="button">Закрити</button>
-        </div>
-      </div>
-
-      <!-- Помилка -->
-      <section id="error-view" class="card" hidden>
-        <h1>Кімната {{ room_code }}</h1>
-        <p id="error-text" class="error"></p>
-        <a class="button" href="{{ url_for('lobby') }}">До лобі</a>
-      </section>
-    {% endif %}
-
-    <p class="status" id="connection-status">Підключення…</p>
-  </main>
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
-  <script src="{{ url_for('static', filename='app.js') }}"></script>
-</body>
-</html>
