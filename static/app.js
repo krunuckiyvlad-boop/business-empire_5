@@ -108,6 +108,31 @@
       } catch (e) { /* звук не обов'язковий */ }
     },
   };
+  // ---------- Теми оформлення ----------
+  const THEMES = [
+    ["classic", "🟩 Класична", "#0f5a36"],
+    ["night", "🌙 Нічна", "#1e2350"],
+    ["sea", "🌊 Море", "#0e5a7c"],
+  ];
+  function currentTheme() { return store.get("be-theme") || "classic"; }
+  function applyTheme(name) {
+    const theme = THEMES.find((t) => t[0] === name) || THEMES[0];
+    if (theme[0] === "classic") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme[0];
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme[2]);
+    document.querySelectorAll(".swatch").forEach((b) => b.classList.toggle("on", b.dataset.theme === theme[0]));
+    return theme;
+  }
+  function setTheme(name) {
+    store.set("be-theme", name);
+    return applyTheme(name);
+  }
+  applyTheme(currentTheme());
+  document.querySelectorAll(".swatch").forEach((b) =>
+    b.addEventListener("click", () => setTheme(b.dataset.theme))
+  );
+
   // Браузер дозволяє звук лише після першого дотику
   document.addEventListener("pointerdown", () => Sound.ready(), { once: true });
 
@@ -1518,6 +1543,11 @@
       if (Sound.on) Sound.play("coin");
     });
     applySound();
+    $("theme-btn").addEventListener("click", () => {
+      const i = THEMES.findIndex((t) => t[0] === currentTheme());
+      const next = setTheme(THEMES[(i + 1) % THEMES.length][0]);
+      toast("🎨 Вигляд: " + next[1]);
+    });
     $("deck-event").addEventListener("click", () => openDeck("event"));
     $("resign-btn").addEventListener("click", () => {
       if (window.confirm("Вийти з гри? Ти станеш банкрутом, а твої фірми повернуться в банк.")) doAction("resign");
