@@ -117,6 +117,7 @@
               <div id="dice" class="dice-pair small" aria-label="Кубики"></div>
               <p id="turn-info" class="turn-pill"></p>
               <p id="round-info" class="round-info"></p>
+              <p id="licenses-info" class="licenses-info" hidden></p>
             </div>
           </div>
           <div id="tap-hint" class="tap-hint" hidden>
@@ -136,6 +137,12 @@
             <h2>Гравці <span class="muted">· по черзі</span></h2>
             <ol id="turn-order" class="players numbered"></ol>
             <p id="play-summary" class="hint small"></p>
+          </div>
+
+          <div id="my-props-card" class="card" hidden>
+            <h2>🏢 Мої бізнеси</h2>
+            <p class="hint small">Торкнись бізнесу, щоб розширити, закласти або викупити.</p>
+            <ul id="my-props" class="props"></ul>
           </div>
 
           <div class="card">
@@ -164,6 +171,8 @@
           <table id="sheet-table" class="rents"></table>
           <p id="sheet-note" class="hint"></p>
           <p id="sheet-here" class="hint"></p>
+          <div id="sheet-actions" class="sheet-actions"></div>
+          <p id="sheet-error" class="error" role="alert"></p>
           <button id="sheet-close" class="button secondary" type="button">Зрозуміло</button>
         </div>
       </div>
