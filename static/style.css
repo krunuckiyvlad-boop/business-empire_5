@@ -737,6 +737,168 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .tag.good { background: #e7f6ec; color: var(--ok); }
 .button.resign { margin-top: 8px; min-height: 44px; padding: 8px 12px; font-size: 0.95rem; }
 
+/* ---------- Гроші як банкноти ---------- */
+.money.bill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 6px;
+  color: #0f3d22;
+  font-weight: 800;
+  background:
+    radial-gradient(circle at 12px 50%, rgba(255, 255, 255, 0.55) 0 5px, transparent 6px),
+    linear-gradient(135deg, #b9e4c3, #8fd0a1 55%, #a9dcb5);
+  border: 1px solid #5aa06d;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45), 0 2px 0 #4c8a5d;
+}
+.money.bill::before { content: "💵"; font-size: 0.9em; }
+.money.bill.negative {
+  color: #fff;
+  background: linear-gradient(135deg, #e2475c, #b3122b);
+  border-color: #8f0b20;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25), 0 2px 0 #6d0818;
+}
+.money.bill.negative::before { content: "💸"; }
+.delta {
+  position: absolute;
+  right: 4px;
+  top: -6px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  pointer-events: none;
+  animation: delta-up 1.8s ease-out forwards;
+  text-shadow: 0 1px 0 #fff;
+}
+.delta.plus { color: var(--ok); }
+.delta.minus { color: var(--red); }
+@keyframes delta-up {
+  0% { transform: translateY(6px); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-26px); opacity: 0; }
+}
+.players li { position: relative; }
+
+/* Мій гаманець у центрі поля */
+.wallet {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: clamp(14px, 4vw, 20px);
+  color: #0f3d22;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 7px),
+    linear-gradient(135deg, #c6ecd0, #8fd0a1 55%, #b4e2bf);
+  border: 2px solid #4c8a5d;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.5), 0 4px 10px rgba(0, 0, 0, 0.3);
+  transform: rotate(-2deg);
+}
+.wallet .coin {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  font-size: 0.8em;
+  color: #6b4a00;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gold) 60%, var(--gold-dark));
+  box-shadow: 0 2px 0 var(--gold-dark);
+}
+.wallet.negative { color: #fff; background: linear-gradient(135deg, #e2475c, #b3122b); border-color: #8f0b20; }
+.wallet .delta { top: -14px; right: -6px; font-size: 1rem; }
+
+/* Активні картки: маленькі ігрові картки */
+.mini-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; }
+.mini-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--paper);
+  border: 2px solid var(--gold);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+  text-align: center;
+}
+.mini-card .mc-icon { font-size: 1.1rem; line-height: 1.1; }
+.mini-card.event { border-color: #7c3aed; }
+.mini-card.bad { border-color: var(--red); background: #fff1f1; }
+.mini-card:nth-child(odd) { transform: rotate(-3deg); }
+.mini-card:nth-child(even) { transform: rotate(3deg); }
+.players .mini-cards { flex-basis: 100%; justify-content: flex-start; margin-top: 2px; }
+.players .mini-card { min-width: 0; flex-direction: row; gap: 4px; padding: 2px 6px; }
+.players .mini-card .mc-icon { font-size: 0.85rem; }
+
+/* ---------- Колоди карток на полі ---------- */
+.center-row { display: flex; align-items: center; justify-content: center; gap: clamp(6px, 2.5vw, 18px); width: 100%; }
+.deck {
+  position: relative;
+  flex: none;
+  width: clamp(54px, 17vw, 112px);
+  aspect-ratio: 5 / 7;
+  padding: 4px;
+  border-radius: 8px;
+  border: 2px solid var(--gold);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  overflow: hidden;
+  /* стос карток під верхньою */
+  box-shadow:
+    2px 2px 0 -1px var(--paper), 2px 2px 0 1px var(--gold-dark),
+    4px 4px 0 -1px var(--paper), 4px 4px 0 1px var(--gold-dark),
+    0 8px 14px rgba(0, 0, 0, 0.35);
+}
+.deck.chance { transform: rotate(-6deg); }
+.deck.event {
+  transform: rotate(6deg);
+  border-color: #7c3aed;
+  box-shadow:
+    2px 2px 0 -1px var(--paper), 2px 2px 0 1px #5b21b6,
+    4px 4px 0 -1px var(--paper), 4px 4px 0 1px #5b21b6,
+    0 8px 14px rgba(0, 0, 0, 0.35);
+}
+.deck .d-icon { font-size: clamp(16px, 5vw, 30px); line-height: 1; }
+.deck .d-title { font-size: clamp(7px, 2.1vw, 11px); font-weight: 800; line-height: 1.05; }
+.deck .d-text {
+  font-size: clamp(6px, 1.9vw, 10px);
+  line-height: 1.15;
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.deck.open { background: #fffdf5; }
+.deck.flip { animation: deck-flip 0.6s ease-out; }
+@keyframes deck-flip {
+  0% { transform: rotateY(90deg) scale(1.15); }
+  100% { transform: rotateY(0) scale(1); }
+}
+.deck.chance.flip { animation-name: deck-flip-l; }
+.deck.event.flip { animation-name: deck-flip-r; }
+@keyframes deck-flip-l { 0% { transform: rotate(-6deg) rotateY(90deg) scale(1.2); } 100% { transform: rotate(-6deg); } }
+@keyframes deck-flip-r { 0% { transform: rotate(6deg) rotateY(90deg) scale(1.2); } 100% { transform: rotate(6deg); } }
+.deck:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
@@ -759,6 +921,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .cell .stripe { font-size: 11px; }
   .cell .lvl { font-size: 12px; padding: 1px 4px; }
   .token { width: 28px; height: 28px; font-size: 14px; border-width: 2px; }
+  .mini-card { font-size: 0.8rem; min-width: 64px; }
   .tap-hint { font-size: 0.95rem; }
   .sheet { align-items: center; justify-content: flex-end; padding-right: 40px; }
   .sheet-body { border-radius: 18px; max-width: 440px; max-height: 85vh; }
@@ -767,6 +930,10 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 
 /* ---------- Компактні повідомлення на телефоні: внизу, над кнопкою ходу ---------- */
 @media (max-width: 899px) {
+  .board-center { gap: 4px; padding: 4px; }
+  .board-center .logo { font-size: clamp(13px, 4.6vw, 22px); }
+  .licenses-info { display: none; }
+  .dice-pair.small .die { width: clamp(26px, 7.5vw, 40px); height: clamp(26px, 7.5vw, 40px); }
   .toasts {
     top: auto;
     bottom: calc(118px + env(safe-area-inset-bottom));
