@@ -953,3 +953,80 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .toast:nth-last-child(n+3) { display: none; }  /* видно лише 2 останні */
   .toast.hide { opacity: 0; }
 }
+
+/* ---------- Телефон горизонтально: поле ліворуч, панель праворуч ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .page-game .page { max-width: none; padding: 6px 8px 6px; gap: 0; }
+  .page-game .status { display: none; }
+  .play {
+    display: grid;
+    grid-template-columns: calc(100vh - 12px) minmax(0, 1fr);
+    grid-template-columns: calc(100dvh - 12px) minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+  .board-wrap { position: sticky; top: 6px; }
+  .board { width: calc(100vh - 12px); width: calc(100dvh - 12px); padding: 3px; gap: 1px; }
+  .cell .icon { font-size: 3.4vh; margin: auto 0; }
+  .cell .num { display: none; }
+  .cell .stripe { font-size: 1.6vh; }
+  .cell .lvl { font-size: 1.8vh; }
+  .token { width: 3.6vh; height: 3.6vh; border-width: 1.5px; }
+  .board-center { gap: 3px; padding: 3px; }
+  .board-center .logo { font-size: 3.6vh; }
+  .board-center .mini-cards, .licenses-info { display: none; }
+  .deck { width: 13vh; padding: 2px; }
+  .deck .d-icon { font-size: 3.6vh; }
+  .deck .d-title { font-size: 1.7vh; }
+  .deck .d-text { font-size: 1.6vh; -webkit-line-clamp: 3; }
+  .dice-pair.small .die { width: 6.5vh; height: 6.5vh; padding: 1vh; }
+  .dice-pair.small .pip { width: 1.3vh; height: 1.3vh; }
+  .turn-pill { font-size: 2.6vh; padding: 3px 10px; }
+  .round-info { font-size: 2.2vh; }
+  .wallet { font-size: 2.8vh; padding: 3px 10px 3px 6px; }
+
+  /* Панель праворуч гортається окремо */
+  .side {
+    position: sticky;
+    top: 6px;
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);
+    overflow-y: auto;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+  .side .card { padding: 10px 12px; }
+  .play .action-bar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    order: -1;
+    padding: 8px;
+    border-radius: 12px;
+    border: 0;
+  }
+  .action-inner { max-width: none; }
+  .actions .button { min-height: 46px; padding: 8px 10px; font-size: 0.95rem; }
+  .action-note { font-size: 0.85rem; }
+
+  /* Повідомлення — над панеллю праворуч, поле не закривають */
+  .toasts {
+    top: auto;
+    bottom: 8px;
+    left: auto;
+    right: 8px;
+    transform: none;
+    width: min(48vw, 360px);
+  }
+  .tap-hint { font-size: 0.75rem; bottom: 22%; }
+
+  /* Картка клітинки й обмін — праворуч, поверх панелі */
+  .sheet { align-items: stretch; justify-content: flex-end; }
+  .sheet-body, #trade-sheet .sheet-body {
+    max-width: min(52vw, 440px);
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 18px 0 0 18px;
+  }
+  .sheet-stripe { border-radius: 18px 0 0 0; }
+}
