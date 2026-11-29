@@ -18,7 +18,27 @@
   --error: #c8102e;
   --radius: 14px;
   --shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  --bar: rgba(6, 40, 24, 0.97);      /* нижня панель ходу */
 }
+
+/* ---------- Теми оформлення ---------- */
+:root[data-theme="night"] {
+  --felt: #1e2350;
+  --felt-light: #2f3780;
+  --felt-dark: #0b0e2b;
+  --wood: #2c2c3a;
+  --wood-dark: #101018;
+  --bar: rgba(9, 11, 34, 0.97);
+}
+:root[data-theme="sea"] {
+  --felt: #0e5a7c;
+  --felt-light: #1e88ad;
+  --felt-dark: #073a54;
+  --wood: #c79c6d;
+  --wood-dark: #8a6440;
+  --bar: rgba(5, 32, 48, 0.97);
+}
+
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -109,6 +129,38 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 }
 
 .install-hint { font-size: 0.95rem; }
+
+/* Вибір теми */
+.theme-pick h2 { margin-bottom: 8px; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 2px solid var(--paper-line);
+  background: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+.swatch .sw {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 4px solid var(--sw-wood);
+  background: radial-gradient(circle at 50% 40%, var(--sw-light), var(--sw-felt));
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+.swatch.on { border-color: var(--red); background: #fff1f1; }
+.swatch[data-theme="classic"] { --sw-felt: #0f5a36; --sw-light: #1c7a4c; --sw-wood: #6b4423; }
+.swatch[data-theme="night"] { --sw-felt: #1e2350; --sw-light: #2f3780; --sw-wood: #2c2c3a; }
+.swatch[data-theme="sea"] { --sw-felt: #0e5a7c; --sw-light: #1e88ad; --sw-wood: #c79c6d; }
+
 
 /* ---------- Кнопки ---------- */
 .button {
@@ -434,7 +486,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   bottom: 0;
   z-index: 5;
   padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
-  background: rgba(6, 40, 24, 0.97);
+  background: var(--bar);
   box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
