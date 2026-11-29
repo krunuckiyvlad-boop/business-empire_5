@@ -3,9 +3,11 @@
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
 Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
 хід гравця (етап 5), розширення, ліцензії й застава (етап 6), аукціони та
-обмін (етап 7), картки, борги й банкрутство (етап 8).
+обмін (етап 7), картки, борги й банкрутство (етап 8), збереження в базі (етап 9).
 У грі немає будинків і готелів — лише розширення, Corporation і ліцензії.
 """
+import dataclasses
+import json
 import math
 import secrets
 import threading
@@ -450,6 +452,42 @@ class Room:
         self.phase = PH_ROLL
         self._say("Гра почалася! Перший ходить " + self._name(self.turn_order[0]) + ".")
         self._touch()
+
+    # ---------- збереження в базі (етап 9) ----------
+
+    _INT_KEYS = ("owner", "level", "mortgaged")   # словники з номерами клітинок
+
+    def to_json(self):
+        data = dataclasses.asdict(self)
+        for key in self._INT_KEYS:
+            data[key] = {str(k): v for k, v in data[key].items()}
+        return json.dumps(data, ensure_ascii=False)
+
+    @classmethod
+    def from_json(cls, text):
+        data = json.loads(text)
+        data["players"] = [Player(**p) for p in data.get("players", [])]
+        for key in cls._INT_KEYS:
+            data[key] = {int(k): v for k, v in (data.get(key) or {}).items()}
+        known = {f.name for f in dataclasses.fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    def after_restart(self, now=None):
+        """Сервер перезапустився: усі вважаються не в мережі, таймери стартують заново."""
+        now = now or time.time()
+        for p in self.players:
+            p.connected = False
+        if self.status != PLAYING:
+            return
+        if self.deadline:
+            self.deadline = now + TURN_SECONDS
+        if self.auction:
+            self.auction["deadline"] = now + AUCTION_BID_SECONDS
+        if self.trade:
+            self.trade["deadline"] = now + TRADE_REPLY_SECONDS
+        for d in self.debts.values():
+            if d["deadline"]:
+                d["deadline"] = now + DEBT_SECONDS
 
     # ---------- службове ----------
 
@@ -1390,10 +1428,23 @@ class Room:
 class RoomManager:
     """Усі кімнати сервера. Зберігаються в пам'яті; постійна база — на етапі 9."""
 
-    def __init__(self, max_rooms=MAX_ROOMS):
+    def __init__(self, max_rooms=MAX_ROOMS, store=None):
         self._rooms = {}
         self._lock = threading.RLock()
         self.max_rooms = max_rooms
+        self.store = store          # база (етап 9); без неї кімнати живуть лише в пам'яті
+
+    def _save(self, room):
+        if self.store is not None:
+            self.store.save(room)
+
+    def load(self, rooms):
+        """Кімнати з бази після перезапуску сервера."""
+        with self._lock:
+            for room in rooms:
+                room.after_restart()
+                self._rooms[room.code] = room
+            return len(self._rooms)
 
     # --- службове ---
 
@@ -1443,6 +1494,7 @@ class RoomManager:
                 players=[player],
             )
             self._rooms[room.code] = room
+            self._save(room)
             return room, player
 
     def join(self, code, name):
@@ -1457,6 +1509,7 @@ class RoomManager:
                 raise LobbyError("Це ім'я вже зайняте в кімнаті")
             player = self._new_player(name, room.players)
             room.players.append(player)
+            self._save(room)
             return room, player
 
     def resume(self, code, token):
@@ -1502,6 +1555,7 @@ class RoomManager:
                 raise GameError("Невідома дія")
             if room.status == PLAYING:
                 room._settle()
+            self._save(room)
             return room
 
     def tick(self, now=None):
@@ -1512,6 +1566,8 @@ class RoomManager:
             for room in self._rooms.values():
                 if room.status == PLAYING and room.tick_timers(now):
                     changed.append(room)
+            for room in changed:
+                self._save(room)
         return changed
 
     def leave(self, code, player_id):
@@ -1523,9 +1579,12 @@ class RoomManager:
             room.players = [p for p in room.players if p.id != player_id]
             if not room.players:
                 del self._rooms[room.code]
+                if self.store is not None:
+                    self.store.delete(room.code)
                 return None
             if room.host_id == player_id:
                 room.host_id = room.players[0].id
+            self._save(room)
             return room
 
     def start(self, code, player_id):
@@ -1542,4 +1601,5 @@ class RoomManager:
             room.turn_order = order
             room.status = PLAYING
             room.setup_game()
+            self._save(room)
             return room
