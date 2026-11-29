@@ -354,6 +354,7 @@
       renderDice(game);
       announce(room, game, myTurn);
       renderActions(room, game, current, myTurn);
+      syncTrade(game);
       startCountdown(game);
 
       const list = $("turn-order");
@@ -528,8 +529,49 @@
       btn.className = "button " + (cls || "");
       btn.textContent = text;
       btn.disabled = !!disabled || !action;
-      if (action) btn.addEventListener("click", () => doAction(action));
+      if (typeof action === "function") btn.addEventListener("click", action);
+      else if (action) btn.addEventListener("click", () => doAction(action));
       $("actions").appendChild(btn);
+      return btn;
+    }
+
+    // Аукціон: бачать і роблять ставки всі гравці
+    function renderAuction(room, game) {
+      const a = game.auction;
+      const cell = board.cells[a.pos - 1];
+      const note = $("action-note");
+      note.textContent = "";
+      const box = document.createElement("span");
+      box.className = "auction-box";
+      box.style.display = "block";
+      const title = document.createElement("b");
+      title.textContent = "🔨 Аукціон: " + (cell.icon ? cell.icon + " " : "") + cell.name +
+        " (ціна " + cell.price + CUR + ")";
+      const bid = document.createElement("span");
+      bid.className = "bid";
+      const leader = a.leader && room.players.find((p) => p.id === a.leader);
+      bid.textContent = leader
+        ? a.price + CUR + " — " + (leader.id === me ? "твоя ставка" : leader.name)
+        : "Ставок ще немає";
+      const left = document.createElement("span");
+      left.className = "js-left";
+      box.append(title, bid, document.createTextNode("⏱ "), left);
+      note.appendChild(box);
+
+      if (a.passed.includes(me)) {
+        addAction("Ти сказав «пас» — чекаємо інших", "waiting", null, true);
+        return;
+      }
+      if (a.leader === me) {
+        addAction("✓ Твоя ставка найвища", "waiting", null, true);
+        return;
+      }
+      game.bid_steps.forEach((step) => {
+        const total = a.price + step;
+        addAction("+" + step + "\n= " + total + CUR, "gold bid-btn", () => send("bid", { step }),
+          game.money[me] < total);
+      });
+      addAction("Пас", "secondary bid-btn", "pass_bid");
     }
 
     function renderActions(room, game, current, myTurn) {
@@ -538,6 +580,23 @@
       const note = $("action-note");
       if (room.status === "finished") {
         note.textContent = "Гру завершено. Результати — у таблиці.";
+        return;
+      }
+      if (game.auction) { renderAuction(room, game); return; }
+      if (game.trade) {
+        const t = game.trade;
+        const from = room.players.find((p) => p.id === t.from);
+        const to = room.players.find((p) => p.id === t.to);
+        if (t.to === me) {
+          note.textContent = "🤝 " + from.name + " пропонує тобі обмін.";
+          addAction("Переглянути обмін", "gold", openTrade);
+        } else if (t.from === me) {
+          note.textContent = "⏳ Чекаємо, що відповість " + to.name + ".";
+          addAction("Відкрити обмін", "secondary", openTrade);
+        } else {
+          note.textContent = "🤝 " + from.name + " пропонує обмін гравцю " + to.name + ".";
+          addAction("⏳ Чекаємо відповідь", "waiting", null, true);
+        }
         return;
       }
       if (!myTurn) {
@@ -562,13 +621,16 @@
         note.textContent = (cell.icon ? cell.icon + " " : "") + cell.name + " вільна." +
           (can ? " Купуєш?" : " Не вистачає грошей.");
         addAction("Купити за " + cell.price + CUR, "gold", "buy", !can);
-        addAction("Не купувати", "secondary", "decline");
+        addAction("🔨 На аукціон", "secondary", "decline");
       } else if (game.phase === "end") {
         note.textContent = "Хід зроблено. Можна передати хід.";
         addAction("Завершити хід ➜", "", "end_turn");
       }
       if (game.phase !== "buy" && myBuildable(game).length) {
         note.textContent += " 🏗 Можна розширити бізнес — дивись «Мої бізнеси».";
+      }
+      if ((game.phase === "roll" || game.phase === "end") && game.trades_left > 0 && room.turn_order.length > 1) {
+        addAction("🤝 Обмін", "secondary", () => { draft = null; openTrade(); });
       }
     }
 
@@ -665,6 +727,18 @@
       });
     }
 
+    // Дія з додатковими даними (ставка, пропозиція обміну)
+    async function send(action, extra, errId) {
+      const scope = errId === "trade-error" ? "#trade-buttons button" : "#actions button";
+      document.querySelectorAll(scope).forEach((b) => { b.disabled = true; });
+      const resp = await ask("game_action", Object.assign({ action }, extra || {}));
+      if (!resp.ok) {
+        if (latestRoom) renderPlay(latestRoom);
+        $(errId || "action-error").textContent = resp.error;
+      }
+      return resp;
+    }
+
     async function doAction(action, pos) {
       const fromSheet = pos !== undefined;
       const scope = fromSheet ? "#sheet-actions button" : "#actions button";
@@ -681,14 +755,18 @@
     let deadlineAt = 0;
     let countdown = null;
     function startCountdown(game) {
-      deadlineAt = game.seconds_left != null ? Date.now() + game.seconds_left * 1000 : 0;
+      // Аукціон і обмін мають свій час; інакше — час на хід
+      const timed = game.auction || game.trade;
+      const secs = timed ? timed.seconds_left : game.seconds_left;
+      deadlineAt = secs != null ? Date.now() + secs * 1000 : 0;
       if (countdown) clearInterval(countdown);
       const tick = () => {
         const el = $("round-info");
-        if (!deadlineAt) { el.textContent = roundText; return; }
+        if (!deadlineAt) { el.textContent = roundText; el.classList.remove("urgent"); return; }
         const left = Math.max(0, Math.round((deadlineAt - Date.now()) / 1000));
         el.textContent = roundText + " · ⏱ " + left + " с";
-        el.classList.toggle("urgent", left <= 15);
+        el.classList.toggle("urgent", left <= (timed ? 5 : 15));
+        document.querySelectorAll(".js-left").forEach((x) => { x.textContent = left + " с"; });
       };
       tick();
       if (deadlineAt) countdown = setInterval(tick, 500);
@@ -863,6 +941,239 @@
       }
     }
 
+    // ---------- Обмін ----------
+    let draft = null;          // пропозиція, яку я зараз складаю
+    let tradeMode = "";        // compose | wait | incoming
+    let seenTradeKey = "";
+
+    function tradeable(game, cell) {
+      if (!["business", "transport", "utility"].includes(cell.type)) return false;
+      return !(cell.type === "business" && groupOf(cell.group).some((p) => lvlOf(game, p)));
+    }
+
+    function cellsOf(game, pid) {
+      return Object.keys(game.owner || {})
+        .filter((pos) => game.owner[pos] === pid)
+        .map((pos) => board.cells[Number(pos) - 1])
+        .sort((x, y) => x.pos - y.pos);
+    }
+
+    const tradeFee = (cell) => Math.ceil(cell.mortgage * (latestRoom.game.trade_fee_rate || 0.1) - 1e-9);
+    const cellLabel = (game, cell) => (cell.icon ? cell.icon + " " : "") + cell.name +
+      (isMortgaged(game, cell.pos) ? " 🔒" : "");
+
+    function openTrade() {
+      $("trade-sheet").hidden = false;
+      $("trade-error").textContent = "";
+      tradeMode = "";
+      renderTrade();
+    }
+
+    function closeTrade() {
+      $("trade-sheet").hidden = true;
+      tradeMode = "";
+    }
+
+    function renderTrade() {
+      const room = latestRoom;
+      if (!room || !room.game || $("trade-sheet").hidden) return;
+      const game = room.game;
+      const t = game.trade;
+      const mode = t ? (t.to === me ? "incoming" : t.from === me ? "wait" : "") : "compose";
+      if (!mode || (mode === "compose" && (game.current !== me || game.auction))) { closeTrade(); return; }
+      if (mode === "compose" && tradeMode === "compose") return;   // не скидати те, що вже вибрано
+      tradeMode = mode;
+      const body = $("trade-body");
+      const btns = $("trade-buttons");
+      body.textContent = "";
+      btns.textContent = "";
+      if (mode === "compose") composeTrade(room, game, body, btns);
+      else showOffer(room, game, t, mode, body, btns);
+    }
+
+    function addTradeBtn(text, cls, onClick) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "button " + cls;
+      b.textContent = text;
+      b.addEventListener("click", onClick);
+      $("trade-buttons").appendChild(b);
+      return b;
+    }
+
+    function composeTrade(room, game, body, btns) {
+      const others = room.turn_order.filter((id) => id !== me);
+      if (!draft || !others.includes(draft.to)) {
+        draft = { to: others[0], give: new Set(), get: new Set() };
+      }
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "З ким міняєшся?";
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      others.forEach((id) => {
+        const p = room.players.find((x) => x.id === id);
+        const c = document.createElement("button");
+        c.type = "button";
+        c.className = "chip" + (id === draft.to ? " on" : "");
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = p.color;
+        c.append(dot, document.createTextNode(p.name));
+        c.addEventListener("click", () => {
+          draft = { to: id, give: new Set(), get: new Set() };
+          tradeMode = "";
+          renderTrade();
+        });
+        chips.appendChild(c);
+      });
+      body.append(hint, chips);
+
+      const other = room.players.find((x) => x.id === draft.to);
+      body.appendChild(tradeSide(game, "Ти віддаєш", cellsOf(game, me), draft.give, "give-money", game.money[me]));
+      body.appendChild(tradeSide(game, other.name + " віддає тобі", cellsOf(game, draft.to), draft.get, "get-money", game.money[draft.to]));
+
+      const note = document.createElement("p");
+      note.className = "hint small";
+      note.textContent = "Бізнеси з розширеннями обміняти не можна — спершу продай розширення. " +
+        "За клітинку в заставі (🔒) новий власник платить банку 10% від застави.";
+      body.appendChild(note);
+
+      addTradeBtn("📨 Надіслати пропозицію", "gold", async () => {
+        const offer = {
+          to: draft.to,
+          give: [...draft.give],
+          get: [...draft.get],
+          give_money: Number($("give-money").value) || 0,
+          get_money: Number($("get-money").value) || 0,
+        };
+        $("trade-error").textContent = "";
+        const resp = await send("propose_trade", { offer }, "trade-error");
+        if (resp.ok) { tradeMode = ""; renderTrade(); }
+        else document.querySelectorAll("#trade-buttons button").forEach((b) => { b.disabled = false; });
+      });
+      addTradeBtn("Закрити", "secondary", closeTrade);
+    }
+
+    function tradeSide(game, title, cells, chosen, moneyId, maxMoney) {
+      const box = document.createElement("div");
+      box.className = "trade-side";
+      const h = document.createElement("h3");
+      h.textContent = title;
+      const pick = document.createElement("div");
+      pick.className = "pick";
+      const ok = cells.filter((c) => tradeable(game, c));
+      if (!ok.length) {
+        const e = document.createElement("p");
+        e.className = "empty";
+        e.textContent = "Немає бізнесів для обміну";
+        pick.appendChild(e);
+      }
+      ok.forEach((cell) => {
+        const lab = document.createElement("label");
+        if (cell.group) lab.style.setProperty("--g", board.groups[cell.group].color);
+        const box2 = document.createElement("input");
+        box2.type = "checkbox";
+        box2.checked = chosen.has(cell.pos);
+        box2.addEventListener("change", () => {
+          if (box2.checked) chosen.add(cell.pos); else chosen.delete(cell.pos);
+        });
+        lab.append(box2, document.createTextNode(cellLabel(game, cell)));
+        pick.appendChild(lab);
+      });
+      const money = document.createElement("label");
+      money.className = "money-input";
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.id = moneyId;
+      inp.min = "0";
+      inp.max = String(Math.max(0, maxMoney));
+      inp.step = "10";
+      inp.inputMode = "numeric";
+      inp.placeholder = "0";
+      money.append(document.createTextNode("+ гроші:"), inp, document.createTextNode("$"));
+      box.append(h, pick, money);
+      return box;
+    }
+
+    function offerList(game, cells, money) {
+      const ul = document.createElement("ul");
+      cells.forEach((pos) => {
+        const li = document.createElement("li");
+        li.textContent = cellLabel(game, board.cells[pos - 1]);
+        ul.appendChild(li);
+      });
+      if (money) {
+        const li = document.createElement("li");
+        li.textContent = "💵 " + money + CUR;
+        ul.appendChild(li);
+      }
+      if (!ul.children.length) {
+        const li = document.createElement("li");
+        li.textContent = "нічого";
+        ul.appendChild(li);
+      }
+      return ul;
+    }
+
+    function showOffer(room, game, t, mode, body, btns) {
+      const from = room.players.find((p) => p.id === t.from);
+      const to = room.players.find((p) => p.id === t.to);
+      const sum = document.createElement("div");
+      sum.className = "trade-sum";
+      const head = document.createElement("p");
+      head.textContent = mode === "incoming"
+        ? from.name + " пропонує тобі обмін:"
+        : "Твоя пропозиція для " + to.name + ":";
+      const t1 = document.createElement("p");
+      t1.className = "side-title";
+      t1.textContent = mode === "incoming" ? "✅ Ти отримаєш:" : "Ти віддаєш:";
+      const t2 = document.createElement("p");
+      t2.className = "side-title";
+      t2.textContent = mode === "incoming" ? "↩️ Ти віддаєш:" : "Ти отримаєш:";
+      // incoming: я отримую t.give і t.give_money
+      const mine = mode === "incoming" ? [t.give, t.give_money, t.get, t.get_money] : [t.give, t.give_money, t.get, t.get_money];
+      sum.append(head, t1, offerList(game, mine[0], mine[1]), t2, offerList(game, mine[2], mine[3]));
+      body.appendChild(sum);
+
+      const received = mode === "incoming" ? t.give : t.get;
+      const fee = received.filter((p) => isMortgaged(game, p)).reduce((s, p) => s + tradeFee(board.cells[p - 1]), 0);
+      if (fee) {
+        const f = document.createElement("p");
+        f.className = "hint small";
+        f.textContent = "Збір банку за клітинки в заставі: " + fee + CUR + ".";
+        body.appendChild(f);
+      }
+      const wait = document.createElement("p");
+      wait.className = "trade-wait";
+      const left = document.createElement("span");
+      left.className = "js-left";
+      wait.append(document.createTextNode(mode === "incoming" ? "⏱ На відповідь: " : "⏳ Чекаємо відповідь · "), left);
+      body.appendChild(wait);
+
+      if (mode === "incoming") {
+        addTradeBtn("✅ Прийняти", "gold", () => send("accept_trade", null, "trade-error"));
+        addTradeBtn("❌ Відхилити", "secondary", () => send("decline_trade", null, "trade-error"));
+      } else {
+        addTradeBtn("Скасувати пропозицію", "secondary", () => send("cancel_trade", null, "trade-error"));
+        addTradeBtn("Згорнути", "ghost", closeTrade);
+      }
+    }
+
+    // Нова пропозиція для мене — вікно відкривається саме
+    function syncTrade(game) {
+      const t = game.trade;
+      const key = t ? t.from + ">" + t.to + ":" + t.give.join(",") + "|" + t.get.join(",") + "|" + t.give_money + "|" + t.get_money : "";
+      if (key !== seenTradeKey) {
+        seenTradeKey = key;
+        if (t && t.to === me) openTrade();
+        else if (!t) closeTrade();          // обмін завершився — результат видно в повідомленнях
+        else { tradeMode = ""; renderTrade(); }
+      } else {
+        renderTrade();
+      }
+    }
+
     function closeCell() { $("cell-sheet").hidden = true; highlightGroup(null); }
 
     // Підсвічує всі клітинки однієї групи, решта поля тьмяніє
@@ -880,7 +1191,8 @@
     $("tap-hint-close").addEventListener("click", hideTapHint);
     $("sheet-close").addEventListener("click", closeCell);
     $("cell-sheet").addEventListener("click", (e) => { if (e.target.id === "cell-sheet") closeCell(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCell(); });
+    $("trade-sheet").addEventListener("click", (e) => { if (e.target.id === "trade-sheet") closeTrade(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCell(); closeTrade(); } });
 
     async function showJoin() {
       const resp = await ask("room_info", { code: roomCode });
