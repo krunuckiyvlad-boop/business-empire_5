@@ -1071,6 +1071,49 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   color: #0f3d22;
 }
 
+/* ---------- Запрошення ---------- */
+.invite-title { margin-bottom: 8px; }
+.invite-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.invite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 700;
+  font-size: clamp(0.78rem, 3.4vw, 0.95rem);
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+}
+.invite:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.invite.tg { background: #229ed9; }
+.invite.wa { background: #25d366; }
+.invite.vb { background: #7360f2; }
+#native-share { margin-bottom: 10px; }
+
+/* ---------- Підсумки партії ---------- */
+.summary { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--paper-line);
+  font-size: 0.92rem;
+}
+.facts .f-icon { font-size: 1.3rem; }
+.facts b { margin-left: auto; white-space: nowrap; }
+.chart-box { padding: 8px; border-radius: 12px; background: #fff; border: 1px solid var(--paper-line); }
+.chart-box h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.chart-box svg { width: 100%; height: auto; display: block; }
+.result .button { margin-top: 8px; }
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
