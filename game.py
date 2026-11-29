@@ -432,6 +432,11 @@ class Room:
     debts: dict = field(default_factory=dict)      # id боржника -> {"creditor": id або None, "deadline": час}
     creditor_of: dict = field(default_factory=dict)  # кому гравець заборгував останнім
     out: list = field(default_factory=list)        # банкрути
+    # Підсумки партії
+    stats: dict = field(default_factory=dict)      # id гравця -> {"rent_got", "rent_paid", "paid_bank", "bought"}
+    cell_income: dict = field(default_factory=dict)  # клітинка -> скільки оренди принесла
+    history: list = field(default_factory=list)    # капітал гравців на початку кожного кола
+    game_no: int = 1                               # номер партії в цій кімнаті (для «Зіграти ще раз»)
 
     def setup_game(self):
         """Стартові гроші з надбавкою за чергу й усі фішки на «Старті»."""
@@ -447,6 +452,8 @@ class Room:
             _rng.shuffle(ids)
             self.decks[deck] = ids
         self.held = {pid: {} for pid in self.turn_order}
+        self.stats = {pid: {"rent_got": 0, "rent_paid": 0, "paid_bank": 0, "bought": 0} for pid in self.turn_order}
+        self._snapshot()
         self.turn_index = 0
         self.round = 1
         self.phase = PH_ROLL
@@ -455,7 +462,7 @@ class Room:
 
     # ---------- збереження в базі (етап 9) ----------
 
-    _INT_KEYS = ("owner", "level", "mortgaged")   # словники з номерами клітинок
+    _INT_KEYS = ("owner", "level", "mortgaged", "cell_income")   # словники з номерами клітинок
 
     def to_json(self):
         data = dataclasses.asdict(self)
@@ -604,6 +611,9 @@ class Room:
             else:
                 rent = self._special_rent if self._special_rent is not None else self.rent_for(pos, dice_total)
                 self._pay(pid, rent, owner_id)
+                self._stat(pid, "rent_paid", rent)
+                self._stat(owner_id, "rent_got", rent)
+                self.cell_income[pos] = self.cell_income.get(pos, 0) + rent
                 self._say(f"{name} стає на {place} і платить {self._name(owner_id)} оренду {rent} $.")
         elif t in (TAX, FINE):
             self._pay(pid, cell["amount"])
@@ -696,6 +706,7 @@ class Room:
             raise GameError("Не вистачає грошей на купівлю")
         self.money[pid] -= cell["price"]
         self.owner[self.pending] = pid
+        self._stat(pid, "bought", 1)
         self._say(f"{self._name(pid)} купує {ICONS.get(cell['name'], '')} {cell['name']} за {cell['price']} $.")
         self.pending = 0
         self._after_resolution()
@@ -781,6 +792,7 @@ class Room:
         if a["leader"]:
             self._pay(a["leader"], a["price"])
             self.owner[a["pos"]] = a["leader"]
+            self._stat(a["leader"], "bought", 1)
             self._say(f"🔨 Продано! {self._name(a['leader'])} купує {place} за {a['price']} $.")
         else:
             self._say(f"🔨 Ставок немає: {place} лишається в банку.")
@@ -1086,6 +1098,7 @@ class Room:
                 if self.round > round_limit(self.mode, len(self.turn_order)):
                     self._finish()
                     return
+                self._snapshot()
             if self.current_id() not in self.out:
                 break
         self.rent_mod.pop(self.current_id(), None)   # «Попит» діє до початку свого ходу
@@ -1114,11 +1127,21 @@ class Room:
         """Гравці, які ще в грі (не банкрути)."""
         return [p for p in self.turn_order if p not in self.out]
 
+    def _stat(self, pid, key, amount):
+        if pid in self.stats:
+            self.stats[pid][key] = self.stats[pid].get(key, 0) + amount
+
+    def _snapshot(self):
+        """Капітал усіх гравців — для графіка в підсумках."""
+        self.history.append({pid: (0 if pid in self.out else self.capital(pid)) for pid in self.turn_order})
+
     def _pay(self, pid, amount, to=None):
         """Платіж. Якщо грошей не вистачає, баланс стає мінусовим — це борг."""
         if amount <= 0:
             return
         self.money[pid] -= amount
+        if to is None:
+            self._stat(pid, "paid_bank", amount)
         if to is not None:
             self.money[to] += amount
         if self.money[pid] < 0:
@@ -1355,9 +1378,34 @@ class Room:
         ranking += [{"id": pid, "capital": 0, "money": 0, "bankrupt": True} for pid in reversed(self.out)]
         best = (ranking[0]["capital"], ranking[0]["money"])
         winners = [r["id"] for r in ranking if (r["capital"], r["money"]) == best]
-        self.result = {"ranking": ranking, "winners": winners}
+        self._snapshot()
+        self.result = {"ranking": ranking, "winners": winners, "summary": self._summary()}
         names = ", ".join(self._name(w) for w in winners)
         self._say(("Нічия: " if len(winners) > 1 else "Переможець: ") + names + "!")
+
+    def _summary(self):
+        """Цікаві факти партії для екрана підсумків."""
+        def best(key):
+            if not self.stats:
+                return None
+            pid = max(self.stats, key=lambda p: self.stats[p].get(key, 0))
+            value = self.stats[pid].get(key, 0)
+            return {"id": pid, "value": value} if value else None
+        top_cell = None
+        if self.cell_income:
+            pos = max(self.cell_income, key=self.cell_income.get)
+            top_cell = {"pos": pos, "name": self._cell(pos)["name"], "icon": ICONS.get(self._cell(pos)["name"], ""),
+                        "value": self.cell_income[pos], "owner": self.owner.get(pos)}
+        return {
+            "rent_got": best("rent_got"),
+            "rent_paid": best("rent_paid"),
+            "paid_bank": best("paid_bank"),
+            "bought": best("bought"),
+            "top_cell": top_cell,
+            "rounds": self.round,
+            "history": [dict(h) for h in self.history],
+            "stats": {pid: dict(v) for pid, v in self.stats.items()},
+        }
 
     def find_player(self, player_id):
         return next((p for p in self.players if p.id == player_id), None)
@@ -1408,6 +1456,7 @@ class Room:
                             "seconds_left": max(0, round(d["deadline"] - time.time())) if d["deadline"] else None}
                       for pid, d in self.debts.items()},
             "out": list(self.out),
+            "game_no": self.game_no,
             "licenses": dict(self.licenses) if self.licenses is not None else None,
             "auction": self._timed(self.auction),
             "trade": self._timed(self.trade),
@@ -1555,6 +1604,26 @@ class RoomManager:
                 raise GameError("Невідома дія")
             if room.status == PLAYING:
                 room._settle()
+            self._save(room)
+            return room
+
+    def rematch(self, code, player_id):
+        """«Зіграти ще раз»: нова партія з тими самими гравцями й налаштуваннями."""
+        with self._lock:
+            old = self._get(code)
+            if old.status != FINISHED:
+                raise LobbyError("Нову партію можна почати після завершення цієї")
+            if old.find_player(player_id) is None:
+                raise LobbyError("Ти не граєш у цій кімнаті")
+            room = Room(code=old.code, mode=old.mode, start_capital=old.start_capital, timer=old.timer,
+                        host_id=old.host_id, players=old.players, game_no=old.game_no + 1)
+            order = [p.id for p in room.players]
+            _rng.shuffle(order)
+            room.turn_order = order
+            room.status = PLAYING
+            room.setup_game()
+            room._say(f"🔁 Партія №{room.game_no}! Почав {old._name(player_id)}.")
+            self._rooms[room.code] = room
             self._save(room)
             return room
 
