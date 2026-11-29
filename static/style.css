@@ -315,7 +315,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   padding-bottom: 1px;
   pointer-events: none;
 }
-/* Фішка: кругла, з білою обвідкою, відблиском і тінню */
+/* Фішка: кругла, з білою обвідкою і тінню */
 .token {
   display: grid;
   place-items: center;
@@ -325,17 +325,16 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   border: 2px solid #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35);
   color: #fff;
-  font-size: 0;            /* на телефоні літеру не видно — фішка замала */
+  font-size: 0;
   font-weight: 800;
   line-height: 1;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
 }
 .token.current {
   animation: pulse 1.1s ease-in-out infinite;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--gold);
 }
 .token.moving {
-  animation: hop 0.16s ease-out;
+  animation: hop 0.3s ease-out;
   transform: scale(1.35);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--gold);
 }
