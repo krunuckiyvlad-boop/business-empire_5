@@ -201,9 +201,10 @@ def on_start_game(data):
 @socketio.on("game_action")
 @lobby_action
 def on_game_action(data):
-    """Хід гравця: roll, pay_check, buy, decline, end_turn."""
+    """Хід гравця: roll, pay_check, buy, decline, end_turn,
+    а також build, sell, mortgage, redeem (з номером клітинки pos)."""
     code, player_id = _current()
-    room = rooms.act(code, player_id, data.get("action"))
+    room = rooms.act(code, player_id, data.get("action"), data.get("pos"))
     _broadcast(room)
     return _ok()
 
