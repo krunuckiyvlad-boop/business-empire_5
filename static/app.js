@@ -247,7 +247,11 @@
       return li;
     }
 
+    let lastStatus = null;
     function render(room) {
+      // «Зіграти ще раз»: нова партія — сторінка оновлюється з чистого аркуша
+      if (lastStatus === "finished" && room.status === "playing") { window.location.reload(); return; }
+      lastStatus = room.status;
       if (!room.players.some((p) => p.id === me)) {
         // Мене в кімнаті вже немає
         store.del(sessionKey(roomCode));
@@ -1108,6 +1112,83 @@
         li.appendChild(cap);
         list.appendChild(li);
       });
+      renderSummary(room, res.summary);
+    }
+
+    // ---------- Підсумки партії ----------
+    function renderSummary(room, sum) {
+      const box = $("result-summary");
+      box.textContent = "";
+      if (!sum) return;
+      const nameOf = (id) => (room.players.find((p) => p.id === id) || {}).name || "?";
+      const facts = [];
+      if (sum.rent_got) facts.push(["💰", "Найбільше заробив на оренді: " + nameOf(sum.rent_got.id), sum.rent_got.value + CUR]);
+      if (sum.rent_paid) facts.push(["💸", "Найбільше заплатив оренди: " + nameOf(sum.rent_paid.id), sum.rent_paid.value + CUR]);
+      if (sum.top_cell) facts.push([sum.top_cell.icon || "🏢", "Найприбутковіша фірма: " + sum.top_cell.name, sum.top_cell.value + CUR]);
+      if (sum.bought) facts.push(["🛒", "Купив найбільше фірм: " + nameOf(sum.bought.id), String(sum.bought.value)]);
+      if (sum.paid_bank) facts.push(["🏦", "Найбільше віддав банку: " + nameOf(sum.paid_bank.id), sum.paid_bank.value + CUR]);
+      if (facts.length) {
+        const ul = document.createElement("ul");
+        ul.className = "facts";
+        facts.forEach(([icon, text, value]) => {
+          const li = document.createElement("li");
+          const i = document.createElement("span");
+          i.className = "f-icon";
+          i.textContent = icon;
+          const t = document.createElement("span");
+          t.textContent = text;
+          const b = document.createElement("b");
+          b.textContent = value;
+          li.append(i, t, b);
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+      }
+      if (sum.history && sum.history.length > 1) box.appendChild(capitalChart(room, sum.history));
+    }
+
+    // Графік капіталу кожного гравця по колах
+    function capitalChart(room, history) {
+      const W = 320, H = 150, L = 34, R = 8, T = 8, B = 20;
+      const NS = "http://www.w3.org/2000/svg";
+      const ids = room.turn_order;
+      const values = history.flatMap((h) => ids.map((id) => h[id] || 0));
+      const max = Math.max(100, ...values);
+      const min = Math.max(0, Math.floor(Math.min(...values) * 0.8 / 100) * 100);   // щоб лінії не зливалися
+      const x = (i) => L + (i * (W - L - R)) / Math.max(1, history.length - 1);
+      const y = (v) => T + (H - T - B) * (1 - (v - min) / Math.max(1, max - min));
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Графік капіталу гравців по колах");
+      const add = (tag, attrs, text) => {
+        const el = document.createElementNS(NS, tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+        if (text) el.textContent = text;
+        svg.appendChild(el);
+        return el;
+      };
+      [0, 0.5, 1].forEach((f) => {
+        const v = Math.round(min + (max - min) * f);
+        add("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#e2d3ad", "stroke-width": 1 });
+        add("text", { x: L - 4, y: y(v) + 3, "text-anchor": "end", "font-size": 9, fill: "#6b5a45" }, String(v));
+      });
+      add("text", { x: L, y: H - 4, "font-size": 9, fill: "#6b5a45" }, "коло 1");
+      add("text", { x: W - R, y: H - 4, "text-anchor": "end", "font-size": 9, fill: "#6b5a45" }, "кінець");
+      ids.forEach((id) => {
+        const p = room.players.find((pl) => pl.id === id);
+        if (!p) return;
+        const pts = history.map((h, i) => x(i).toFixed(1) + "," + y(h[id] || 0).toFixed(1)).join(" ");
+        add("polyline", { points: pts, fill: "none", stroke: p.color, "stroke-width": 2.5, "stroke-linejoin": "round" });
+        const last = history[history.length - 1][id] || 0;
+        add("circle", { cx: x(history.length - 1), cy: y(last), r: 3.5, fill: p.color });
+      });
+      const wrap = document.createElement("div");
+      wrap.className = "chart-box";
+      const h3 = document.createElement("h3");
+      h3.textContent = "📈 Капітал по колах";
+      wrap.append(h3, svg);
+      return wrap;
     }
 
     // ---------- Картка клітинки ----------
@@ -1607,6 +1688,23 @@
 
     const link = window.location.origin + "/game/" + roomCode;
     $("share-link").value = link;
+    const inviteText = "Го грати в BUSINESS EMPIRE! 🎲 Код кімнати: " + roomCode;
+    $("invite-tg").href = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(inviteText);
+    $("invite-wa").href = "https://wa.me/?text=" + encodeURIComponent(inviteText + " " + link);
+    $("invite-vb").href = "viber://forward?text=" + encodeURIComponent(inviteText + " " + link);
+    if (navigator.share) {
+      show($("native-share"), true);
+      $("native-share").addEventListener("click", () => {
+        navigator.share({ title: "BUSINESS EMPIRE", text: inviteText, url: link }).catch(() => {});
+      });
+    }
+    $("rematch-btn").addEventListener("click", async () => {
+      const btn = $("rematch-btn");
+      $("rematch-error").textContent = "";
+      busy(btn, true);
+      const resp = await ask("rematch");
+      if (!resp.ok) { busy(btn, false); $("rematch-error").textContent = resp.error; }
+    });
     $("share-btn").addEventListener("click", async () => {
       const btn = $("share-btn");
       try {
