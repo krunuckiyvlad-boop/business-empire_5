@@ -253,6 +253,9 @@
           const g = board.groups[cell.group];
           stripe.style.background = g.color;
           stripe.textContent = g.symbol;
+          btn.style.setProperty("--g", g.color);
+          btn.classList.add("has-group");
+          btn.dataset.group = cell.group;
         }
         const icon = document.createElement("span");
         icon.className = "icon";
@@ -369,6 +372,7 @@
       const stripe = $("sheet-stripe");
       stripe.style.background = cell.group ? board.groups[cell.group].color : "var(--wood)";
       hideTapHint();
+      highlightGroup(cell.group);
 
       const typeNames = {
         business: "Підприємство", transport: "Транспортна компанія", utility: "Комунальна компанія",
@@ -378,7 +382,9 @@
       let sub = typeNames[cell.type] + " · клітинка " + pos;
       if (cell.group) {
         const g = board.groups[cell.group];
-        sub = g.symbol + " " + g.label + " група · клітинка " + pos;
+        const members = board.cells.filter((c) => c.group === cell.group);
+        sub = g.symbol + " " + g.label + " група (" + members.length + " клітинки: " +
+          members.map((c) => c.pos).join(", ") + ") · ця — " + pos;
       }
       $("sheet-sub").textContent = sub;
 
@@ -427,10 +433,20 @@
       $("sheet-here").textContent = here.length ? "Тут стоять: " + here.join(", ") : "";
 
       sheet.hidden = false;
-      $("sheet-close").focus();
+      sheet.querySelector(".sheet-body").scrollTop = 0;
+      $("sheet-close").focus({ preventScroll: true });
     }
 
-    function closeCell() { $("cell-sheet").hidden = true; }
+    function closeCell() { $("cell-sheet").hidden = true; highlightGroup(null); }
+
+    // Підсвічує всі клітинки однієї групи, решта поля тьмяніє
+    function highlightGroup(group) {
+      const el = $("board");
+      el.classList.toggle("focus-group", !!group);
+      el.querySelectorAll(".cell").forEach((c) => {
+        c.classList.toggle("in-group", !!group && c.dataset.group === group);
+      });
+    }
 
     // Підказка «торкнись клітинки» — показується, доки гравець її не закриє
     function showTapHint() { show($("tap-hint"), !store.get("be-hint-cells")); }
