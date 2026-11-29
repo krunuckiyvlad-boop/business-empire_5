@@ -3,3 +3,4 @@ Flask-SocketIO==5.7.0
 python-socketio==5.18.1
 simple-websocket==1.1.0
 gunicorn==27.0.1
+psycopg[binary]==3.3.9
