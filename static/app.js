@@ -273,6 +273,14 @@
 
     function placeTokens(room) {
       document.querySelectorAll("#board .tokens").forEach((t) => { t.textContent = ""; });
+      // Власники клітинок: кутик кольору власника
+      const owners = (room.game && room.game.owner) || {};
+      document.querySelectorAll("#board .cell").forEach((c) => {
+        const ownerId = owners[c.dataset.pos];
+        const p = ownerId && room.players.find((x) => x.id === ownerId);
+        c.classList.toggle("owned", !!p);
+        if (p) c.style.setProperty("--owner", p.color); else c.style.removeProperty("--owner");
+      });
       const current = room.game && room.game.current;
       room.turn_order.forEach((id) => {
         const p = room.players.find((x) => x.id === id);
@@ -301,16 +309,19 @@
 
       const game = room.game || { money: {}, bonus: {}, current: null, round: 1, position: {} };
       const current = room.players.find((p) => p.id === game.current);
-      const myTurn = !!current && current.id === me;
+      const myTurn = !!current && current.id === me && room.status === "playing";
       const pill = $("turn-info");
       pill.textContent = "";
-      if (current) {
+      if (room.status === "finished") {
+        pill.textContent = "🏁 Гру завершено";
+      } else if (current) {
         const dot = document.createElement("span");
         dot.className = "dot";
         dot.style.background = current.color;
         pill.append(dot, document.createTextNode(myTurn ? "Твій хід!" : "Ходить " + current.name));
       }
-      $("round-info").textContent = "Коло " + game.round + (room.round_limit ? " з " + room.round_limit : "");
+      roundText = "Коло " + game.round + (room.round_limit ? " з " + room.round_limit : "");
+      $("round-info").textContent = roundText;
 
       // Підсвітка клітинки, де стоїть той, хто ходить
       document.querySelectorAll("#board .cell.active-cell").forEach((c) => c.classList.remove("active-cell"));
@@ -319,12 +330,9 @@
         if (activeCell) activeCell.classList.add("active-cell");
       }
 
-      // Головна кнопка дії. Кубики запрацюють на етапі 5.
-      $("main-action").disabled = true;
-      $("action-note").textContent = myTurn
-        ? "Твій хід! Кубики запрацюють на наступному етапі."
-        : (current ? "Зараз ходить " + current.name + ". Чекай свою чергу." : "");
-      showTapHint();
+      renderDice(game);
+      renderActions(room, game, current, myTurn);
+      startCountdown(game);
 
       const list = $("turn-order");
       list.textContent = "";
@@ -332,21 +340,170 @@
         const p = room.players.find((x) => x.id === id);
         if (!p) return;
         const li = playerItem(p, room);
-        const money = document.createElement("span");
-        money.className = "money";
-        money.textContent = (game.money[id] ?? room.start_capital) + CUR;
-        li.appendChild(money);
-        if (id === game.current) li.classList.add("is-turn");
-        if (game.bonus[id]) {
-          const b = document.createElement("span");
-          b.className = "tag";
-          b.textContent = "+" + game.bonus[id] + " за чергу";
-          li.appendChild(b);
+        if (game.in_check && game.in_check[id] !== undefined) {
+          const t = document.createElement("span");
+          t.className = "tag";
+          t.textContent = "🔍 на перевірці";
+          li.appendChild(t);
         }
+        const owned = Object.values(game.owner || {}).filter((o) => o === id).length;
+        if (owned) {
+          const t = document.createElement("span");
+          t.className = "tag";
+          t.textContent = "🏢 " + owned;
+          li.appendChild(t);
+        }
+        const money = document.createElement("span");
+        const value = game.money[id] ?? room.start_capital;
+        money.className = "money" + (value < 0 ? " negative" : "");
+        money.textContent = value + CUR;
+        li.appendChild(money);
+        if (id === game.current && room.status !== "finished") li.classList.add("is-turn");
         list.appendChild(li);
       });
+
+      // Журнал подій: найновіші зверху
+      const logEl = $("game-log");
+      logEl.textContent = "";
+      (game.log || []).slice().reverse().slice(0, 8).forEach((line, i) => {
+        const li = document.createElement("li");
+        li.textContent = line;
+        if (i === 0) li.className = "latest";
+        logEl.appendChild(li);
+      });
+
+      renderResult(room, game);
       $("play-summary").textContent = summary(room);
       if (!$("cell-sheet").hidden) openCell(Number($("cell-sheet").dataset.pos));
+    }
+
+    // ---------- Кубики ----------
+    const PIPS = {
+      1: ["2/2"], 2: ["1/1", "3/3"], 3: ["1/1", "2/2", "3/3"],
+      4: ["1/1", "1/3", "3/1", "3/3"], 5: ["1/1", "1/3", "2/2", "3/1", "3/3"],
+      6: ["1/1", "2/1", "3/1", "1/3", "2/3", "3/3"],
+    };
+    let lastDiceKey = "";
+    function renderDice(game) {
+      const box = $("dice");
+      const d = game.dice || [];
+      if (!d.length) { box.hidden = true; return; }
+      box.hidden = false;
+      const key = d.join("-") + "|" + (game.log || []).slice(-1)[0];
+      if (key === lastDiceKey) return;
+      const animate = lastDiceKey !== "";
+      lastDiceKey = key;
+      box.textContent = "";
+      d.forEach((v) => {
+        const die = document.createElement("div");
+        die.className = "die" + (animate ? " rolling" : "");
+        (PIPS[v] || []).forEach((area) => {
+          const pip = document.createElement("span");
+          pip.className = "pip";
+          pip.style.gridArea = area;
+          die.appendChild(pip);
+        });
+        box.appendChild(die);
+      });
+    }
+
+    // ---------- Кнопки дій ----------
+    function addAction(text, cls, action, disabled) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "button " + (cls || "");
+      btn.textContent = text;
+      btn.disabled = !!disabled || !action;
+      if (action) btn.addEventListener("click", () => doAction(action));
+      $("actions").appendChild(btn);
+    }
+
+    function renderActions(room, game, current, myTurn) {
+      $("actions").textContent = "";
+      $("action-error").textContent = "";
+      const note = $("action-note");
+      if (room.status === "finished") {
+        note.textContent = "Гру завершено. Результати — у таблиці.";
+        return;
+      }
+      if (!myTurn) {
+        note.textContent = current ? "Зараз ходить " + current.name + ". Чекай свою чергу." : "";
+        addAction("⏳ Хід: " + (current ? current.name : "…"), "waiting", null, true);
+        return;
+      }
+      const money = game.money[me];
+      if (game.phase === "roll") {
+        if (game.in_check && game.in_check[me] !== undefined) {
+          const used = game.in_check[me];
+          note.textContent = "Ти на податковій перевірці: викинь дубль або заплати " + game.check_fee + CUR + ".";
+          addAction("🎲 Дубль? (" + (used + 1) + " з " + game.check_attempts + ")", "gold", "roll");
+          addAction("Заплатити " + game.check_fee + CUR, "secondary", "pay_check");
+        } else {
+          note.textContent = game.extra_roll ? "Дубль! Кидай ще раз." : "Твій хід! Кидай кубики.";
+          addAction(game.extra_roll ? "🎲 Кинути ще раз" : "🎲 Кинути кубики", "gold", "roll");
+        }
+      } else if (game.phase === "buy" && game.pending) {
+        const cell = board.cells[game.pending - 1];
+        const can = money >= cell.price;
+        note.textContent = (cell.icon ? cell.icon + " " : "") + cell.name + " вільна." +
+          (can ? " Купуєш?" : " Не вистачає грошей.");
+        addAction("Купити за " + cell.price + CUR, "gold", "buy", !can);
+        addAction("Не купувати", "secondary", "decline");
+      } else if (game.phase === "end") {
+        note.textContent = "Хід зроблено. Можна передати хід.";
+        addAction("Завершити хід ➜", "", "end_turn");
+      }
+    }
+
+    async function doAction(action) {
+      document.querySelectorAll("#actions button").forEach((b) => { b.disabled = true; });
+      const resp = await ask("game_action", { action });
+      if (!resp.ok) {
+        $("action-error").textContent = resp.error;
+        if (latestRoom) renderPlay(latestRoom);
+      }
+    }
+
+    // ---------- Таймер ходу ----------
+    let roundText = "";
+    let deadlineAt = 0;
+    let countdown = null;
+    function startCountdown(game) {
+      deadlineAt = game.seconds_left != null ? Date.now() + game.seconds_left * 1000 : 0;
+      if (countdown) clearInterval(countdown);
+      const tick = () => {
+        const el = $("round-info");
+        if (!deadlineAt) { el.textContent = roundText; return; }
+        const left = Math.max(0, Math.round((deadlineAt - Date.now()) / 1000));
+        el.textContent = roundText + " · ⏱ " + left + " с";
+        el.classList.toggle("urgent", left <= 15);
+      };
+      tick();
+      if (deadlineAt) countdown = setInterval(tick, 500);
+    }
+
+    // ---------- Кінець гри ----------
+    function renderResult(room, game) {
+      const card = $("result-card");
+      const res = game.result;
+      show(card, room.status === "finished" && !!res);
+      if (!res) return;
+      const nameOf = (id) => (room.players.find((p) => p.id === id) || {}).name || "?";
+      $("result-title").textContent = res.winners.length > 1
+        ? "🤝 Нічия: " + res.winners.map(nameOf).join(", ")
+        : "🏆 Переможець: " + nameOf(res.winners[0]);
+      const list = $("result-list");
+      list.textContent = "";
+      res.ranking.forEach((r) => {
+        const p = room.players.find((x) => x.id === r.id);
+        if (!p) return;
+        const li = playerItem(p, room);
+        const cap = document.createElement("span");
+        cap.className = "money";
+        cap.textContent = "капітал " + r.capital + CUR;
+        li.appendChild(cap);
+        list.appendChild(li);
+      });
     }
 
     // ---------- Картка клітинки ----------
@@ -422,11 +579,13 @@
         $("sheet-note").textContent = "Фішка переходить на клітинку " + check.pos + " («" + check.name + "») без виплати за Старт.";
       }
 
+      const room = latestRoom;
       if (["business", "transport", "utility"].includes(cell.type)) {
-        addRow(table, "Власник", "банк (вільна)");
+        const ownerId = room && room.game && room.game.owner ? room.game.owner[String(pos)] : null;
+        const owner = ownerId && room.players.find((p) => p.id === ownerId);
+        addRow(table, "Власник", owner ? owner.name + (owner.id === me ? " (ти)" : "") : "банк (вільна)");
       }
 
-      const room = latestRoom;
       const here = room && room.game
         ? room.players.filter((p) => room.game.position[p.id] === pos).map((p) => p.name)
         : [];
