@@ -265,6 +265,14 @@ def started(mode=STANDARD, capital=1500, players=2, timer=False):
     return mgr, room, room.turn_order
 
 
+def skip_buy(room, pid):
+    """Не купувати й усім сказати «пас» на аукціоні."""
+    room.decline(pid)
+    for p in room.turn_order:
+        if room.auction:
+            room.pass_bid(p)
+
+
 def test_roll_move_buy_and_rent():
     mgr, room, (a, b) = started()
     start_a = room.money[a]
@@ -304,10 +312,10 @@ def test_pass_start_and_three_doubles():
     room.end_turn(a)
     room.roll(b, dice=(1, 1))
     if room.phase == PH_BUY:
-        room.decline(b)
+        skip_buy(room, b)
     room.roll(b, dice=(2, 2))
     if room.phase == PH_BUY:
-        room.decline(b)
+        skip_buy(room, b)
     room.roll(b, dice=(3, 3))              # третій дубль
     assert b in room.in_check and room.position[b] == 11 and room.phase == PH_END
 
@@ -447,3 +455,97 @@ def test_capital_counts_levels_and_mortgage():
     assert room.capital(a) == base + 70 + 80 + 40
     room.sell(a, 2); room.mortgage(a, 4)
     assert room.capital(a) == room.money[a] + 70 + 40
+
+
+# ---------- Етап 7: аукціон і обмін ----------
+
+def test_auction_highest_bid_wins():
+    mgr, room, (a, b) = started()
+    room.roll(a, dice=(2, 4))               # 7, Супермаркет 110
+    room.decline(a)
+    assert room.phase == "auction" and room.deadline == 0
+    room.bid(b, 10)
+    with pytest.raises(GameError, match="найвища"):
+        room.bid(b, 10)
+    room.bid(a, 50)                          # 60
+    room.bid(b, 10)                          # 70
+    room.pass_bid(a)                         # лишився тільки лідер → продано
+    assert room.owner[7] == b and room.money[b] == 1500 - 70
+    assert room.auction is None and room.phase == PH_END
+
+
+def test_auction_nobody_bids_and_timer():
+    mgr, room, (a, b) = started(timer=True)
+    room.roll(a, dice=(2, 4))
+    room.decline(a)
+    room.pass_bid(a); room.pass_bid(b)
+    assert 7 not in room.owner and room.phase == PH_END and room.deadline > 0
+    room.end_turn(a)
+    room.roll(b, dice=(2, 4))
+    mgr.act(room.code, b, "decline")
+    mgr.act(room.code, a, "bid", data={"step": 100})
+    with pytest.raises(GameError, match="ставка"):
+        mgr.act(room.code, b, "bid", data={"step": 7})
+    room.auction["deadline"] = 1
+    assert mgr.tick(now=10) == [room]
+    assert room.owner[7] == a and room.money[a] == 1500 - 100
+
+
+def test_auction_needs_money():
+    mgr, room, (a, b) = started()
+    room.roll(a, dice=(2, 4))
+    room.decline(a)
+    room.money[b] = 5
+    with pytest.raises(GameError, match="грошей"):
+        room.bid(b, 10)
+
+
+def test_trade_swap_cells_and_money():
+    mgr, room, (a, b) = started()
+    room.owner[2] = a
+    room.owner[4] = b
+    mgr.act(room.code, a, "propose_trade", data={"offer": {"to": b, "give": [2], "get": [4], "give_money": 30}})
+    assert room.trade and room.deadline == 0
+    with pytest.raises(GameError, match="обмін"):
+        room.roll(a, dice=(1, 2))
+    with pytest.raises(GameError):
+        room.accept_trade(a)                 # приймає лише той, кому запропонували
+    room.accept_trade(b)
+    assert room.owner[2] == b and room.owner[4] == a
+    assert room.money[a] == 1470 and room.money[b] == 1530 and room.trade is None
+
+
+def test_trade_mortgaged_fee_and_levels_blocked():
+    mgr, room, (a, b) = started()
+    room.owner[2] = a; room.owner[4] = a; room.owner[6] = b
+    room.build(a, 2)
+    with pytest.raises(GameError, match="розширення"):
+        room.propose_trade(a, {"to": b, "give": [4], "get": []})
+    room.sell(a, 2)
+    room.mortgaged.add(6)                    # Автоперевізник 200, застава 100 → збір 10
+    room.propose_trade(a, {"to": b, "give": [], "get": [6], "give_money": 50})
+    money_a = room.money[a]
+    room.accept_trade(b)
+    assert room.owner[6] == a and 6 in room.mortgaged
+    assert room.money[a] == money_a - 50 - 10
+
+
+def test_trade_decline_cancel_expire_and_limit():
+    mgr, room, (a, b) = started(timer=True)
+    room.owner[2] = a
+    offer = {"to": b, "give": [2]}
+    room.propose_trade(a, offer); room.decline_trade(b)
+    assert room.trade is None and room.deadline > 0
+    room.propose_trade(a, offer); room.cancel_trade(a)
+    room.propose_trade(a, offer)
+    room.trade["deadline"] = 1
+    mgr.tick(now=10)
+    assert room.trade is None and room.owner[2] == a
+    with pytest.raises(GameError, match="не більше"):
+        room.propose_trade(a, offer)
+    with pytest.raises(GameError, match="гравця"):
+        room.trades_this_turn = 0; room.propose_trade(a, {"to": a, "give": [2]})
+    with pytest.raises(GameError, match="хоча б"):
+        room.propose_trade(a, {"to": b, "give_money": 10})
+    with pytest.raises(GameError, match="сума"):
+        room.propose_trade(a, {"to": b, "give": [2], "give_money": -5})
