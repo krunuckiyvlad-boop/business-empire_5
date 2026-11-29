@@ -2,8 +2,8 @@
 
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
 Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
-хід гравця (етап 5), розширення, ліцензії й застава (етап 6). Далі сюди
-додаються картки, аукціони, обмін і банкрутство. У грі немає будинків і готелів — лише розширення,
+хід гравця (етап 5), розширення, ліцензії й застава (етап 6), аукціони та
+обмін (етап 7). Далі сюди додаються картки, борги й банкрутство. У грі немає будинків і готелів — лише розширення,
 Corporation і ліцензії.
 """
 import math
@@ -269,6 +269,12 @@ FINISHED = "finished"
 PH_ROLL = "roll"    # треба кинути кубики (або заплатити за вихід з перевірки)
 PH_BUY = "buy"      # стоїть на вільній клітинці: купити чи ні
 PH_END = "end"      # усе зроблено, можна завершити хід
+PH_AUCTION = "auction"  # клітинка йде з молотка
+
+BID_STEPS = (10, 50, 100)      # на скільки можна підняти ставку
+MAX_TRADES_PER_TURN = 3        # пропозицій обміну за один хід
+TRADE_FEE_RATE = 0.10          # 10% від застави за кожну отриману клітинку в заставі
+MONEY_MAX = 100000
 
 CHECK_EXIT_FEE = 50
 CHECK_MAX_ATTEMPTS = 3
@@ -364,6 +370,9 @@ class Room:
     level: dict = field(default_factory=dict)      # номер клітинки -> рівень (1 = розш. 1, … останній = Corporation)
     mortgaged: set = field(default_factory=set)    # клітинки в заставі
     licenses: dict = None                          # залишок ліцензій у банку (лише стандартний режим)
+    auction: dict = None                           # аукціон, що йде зараз
+    trade: dict = None                             # пропозиція обміну, що чекає відповіді
+    trades_this_turn: int = 0
 
     def setup_game(self):
         """Стартові гроші з надбавкою за чергу й усі фішки на «Старті»."""
@@ -504,8 +513,13 @@ class Room:
 
     # ---------- дії гравця ----------
 
+    def _no_trade(self):
+        if self.trade:
+            raise GameError("Зачекай відповіді на обмін або скасуй його")
+
     def roll(self, pid, dice=None):
         self._require_turn(pid, PH_ROLL)
+        self._no_trade()
         d1, d2 = dice if dice else (_rng.randint(1, 6), _rng.randint(1, 6))
         self.dice = [d1, d2]
         total, double = d1 + d2, d1 == d2
@@ -563,12 +577,207 @@ class Room:
         self.pending = 0
         self._after_resolution()
 
-    def decline(self, pid, reason="не купує"):
+    def decline(self, pid):
+        """Не купує — клітинка йде на аукціон для всіх гравців."""
         self._require_turn(pid, PH_BUY)
-        cell = self._cell(self.pending)
-        self._say(f"{self._name(pid)} {reason} {cell['name']} — клітинка лишається в банку.")
+        pos = self.pending
+        cell = self._cell(pos)
         self.pending = 0
+        self.auction = {
+            "pos": pos, "price": 0, "leader": None, "passed": [],
+            "deadline": time.time() + AUCTION_BID_SECONDS,
+        }
+        self.phase = PH_AUCTION
+        self.deadline = 0.0   # час на хід стоїть, поки йде аукціон
+        self._say(f"{self._name(pid)} не купує {cell['name']}. 🔨 Аукціон! Ставки — {AUCTION_BID_SECONDS} с.")
+
+    # ---------- аукціон (етап 7) ----------
+
+    def _auction_left(self):
+        """Хто ще може перебити ставку."""
+        a = self.auction
+        return [p for p in self.turn_order if p not in a["passed"] and p != a["leader"]]
+
+    def bid(self, pid, step):
+        a = self.auction
+        if self.status != PLAYING or not a:
+            raise GameError("Аукціону зараз немає")
+        if pid not in self.turn_order:
+            raise GameError("Ти не граєш у цій кімнаті")
+        if isinstance(step, bool) or step not in BID_STEPS:
+            raise GameError("Невірна ставка")
+        if pid in a["passed"]:
+            raise GameError("Ти вже сказав «пас»")
+        if pid == a["leader"]:
+            raise GameError("Твоя ставка вже найвища")
+        price = a["price"] + step
+        if self.money[pid] < price:
+            raise GameError(f"Не вистачає грошей на ставку {price} $")
+        a["price"] = price
+        a["leader"] = pid
+        a["deadline"] = time.time() + AUCTION_BID_SECONDS
+        self._say(f"🔨 {self._name(pid)} ставить {price} $.")
+        if not self._auction_left():
+            self._finish_auction()
+
+    def pass_bid(self, pid):
+        a = self.auction
+        if self.status != PLAYING or not a:
+            raise GameError("Аукціону зараз немає")
+        if pid not in self.turn_order:
+            raise GameError("Ти не граєш у цій кімнаті")
+        if pid in a["passed"]:
+            raise GameError("Ти вже сказав «пас»")
+        if pid == a["leader"]:
+            raise GameError("Твоя ставка найвища — чекай, поки інші вирішать")
+        a["passed"].append(pid)
+        self._say(f"🔨 {self._name(pid)}: пас.")
+        if not self._auction_left():
+            self._finish_auction()
+
+    def _finish_auction(self):
+        a = self.auction
+        cell = self._cell(a["pos"])
+        place = f"{ICONS.get(cell['name'], '')} {cell['name']}".strip()
+        if a["leader"]:
+            self.money[a["leader"]] -= a["price"]
+            self.owner[a["pos"]] = a["leader"]
+            self._say(f"🔨 Продано! {self._name(a['leader'])} купує {place} за {a['price']} $.")
+        else:
+            self._say(f"🔨 Ставок немає: {place} лишається в банку.")
+        self.auction = None
         self._after_resolution()
+
+    # ---------- обмін (етап 7) ----------
+
+    def tradeable_error(self, pos):
+        cell = self._cell(pos)
+        if cell["type"] not in (BUSINESS, TRANSPORT, UTILITY):
+            return "Цю клітинку не можна обміняти"
+        if cell["type"] == BUSINESS and any(self.level.get(g, 0) for g in self._group(cell["group"])):
+            return f"{cell['name']}: спершу продай розширення в цій групі"
+        return None
+
+    @staticmethod
+    def _trade_fee(cell):
+        return math.ceil(mortgage_value(cell["price"]) * TRADE_FEE_RATE - 1e-9)
+
+    def _clean_cells(self, cells, owner_id):
+        if not isinstance(cells, list) or len(cells) > 40:
+            raise GameError("Невірний список клітинок")
+        out = []
+        for pos in cells:
+            if isinstance(pos, bool) or not isinstance(pos, int) or not 1 <= pos <= len(self._cells()):
+                raise GameError("Невідома клітинка")
+            if pos in out:
+                continue
+            if self.owner.get(pos) != owner_id:
+                raise GameError(f"{self._cell(pos)['name']} не належить {self._name(owner_id)}")
+            err = self.tradeable_error(pos)
+            if err:
+                raise GameError(err)
+            out.append(pos)
+        return sorted(out)
+
+    @staticmethod
+    def _clean_money(value):
+        if value in (None, ""):
+            return 0
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MONEY_MAX:
+            raise GameError("Невірна сума")
+        return value
+
+    def _check_trade(self, t):
+        """Перевіряє, що обмін ще можливий. Повертає збори за клітинки в заставі."""
+        a, b = t["from"], t["to"]
+        self._clean_cells(t["give"], a)
+        self._clean_cells(t["get"], b)
+        fee_a = sum(self._trade_fee(self._cell(p)) for p in t["get"] if p in self.mortgaged)
+        fee_b = sum(self._trade_fee(self._cell(p)) for p in t["give"] if p in self.mortgaged)
+        if self.money[a] < t["give_money"] + fee_a:
+            raise GameError(f"У {self._name(a)} не вистачає грошей на обмін")
+        if self.money[b] < t["get_money"] + fee_b:
+            raise GameError(f"У {self._name(b)} не вистачає грошей на обмін")
+        return fee_a, fee_b
+
+    def propose_trade(self, pid, offer):
+        self._require_turn(pid)
+        if self.phase not in (PH_ROLL, PH_END):
+            raise GameError("Спершу заверши купівлю чи аукціон")
+        if self.trade:
+            raise GameError("Вже є пропозиція обміну — дочекайся відповіді")
+        if self.trades_this_turn >= MAX_TRADES_PER_TURN:
+            raise GameError(f"За один хід — не більше {MAX_TRADES_PER_TURN} пропозицій обміну")
+        if not isinstance(offer, dict):
+            raise GameError("Невірна пропозиція")
+        to = offer.get("to")
+        if to not in self.turn_order or to == pid:
+            raise GameError("Обери гравця для обміну")
+        t = {
+            "from": pid, "to": to,
+            "give": self._clean_cells(offer.get("give", []), pid),
+            "get": self._clean_cells(offer.get("get", []), to),
+            "give_money": self._clean_money(offer.get("give_money")),
+            "get_money": self._clean_money(offer.get("get_money")),
+        }
+        if not (t["give"] or t["get"]):
+            raise GameError("Додай у обмін хоча б одну клітинку")
+        self._check_trade(t)
+        t["deadline"] = time.time() + TRADE_REPLY_SECONDS
+        self.trade = t
+        self.trades_this_turn += 1
+        self.deadline = 0.0   # час на хід стоїть, поки чекаємо відповідь
+        self._say(f"🤝 {self._name(pid)} пропонує обмін гравцю {self._name(to)}.")
+
+    def accept_trade(self, pid):
+        t = self.trade
+        if not t or pid != t["to"]:
+            raise GameError("Немає пропозиції обміну для тебе")
+        fee_a, fee_b = self._check_trade(t)
+        a, b = t["from"], t["to"]
+        for pos in t["give"]:
+            self.owner[pos] = b
+        for pos in t["get"]:
+            self.owner[pos] = a
+        self.money[a] += t["get_money"] - t["give_money"] - fee_a
+        self.money[b] += t["give_money"] - t["get_money"] - fee_b
+        self._say(f"🤝 {self._name(b)} приймає обмін з {self._name(a)}.")
+        if fee_a or fee_b:
+            parts = [f"{self._name(x)} {f} $" for x, f in ((a, fee_a), (b, fee_b)) if f]
+            self._say("Збір банку за клітинки в заставі: " + ", ".join(parts) + ".")
+        self.trade = None
+        self._touch()
+
+    def decline_trade(self, pid):
+        t = self.trade
+        if not t or pid != t["to"]:
+            raise GameError("Немає пропозиції обміну для тебе")
+        self._say(f"🤝 {self._name(pid)} відхиляє обмін.")
+        self.trade = None
+        self._touch()
+
+    def cancel_trade(self, pid):
+        t = self.trade
+        if not t or pid != t["from"]:
+            raise GameError("Немає твоєї пропозиції обміну")
+        self._say(f"🤝 {self._name(pid)} скасовує пропозицію обміну.")
+        self.trade = None
+        self._touch()
+
+    def tick_timers(self, now):
+        """Аукціон і обмін мають власний час. Повертає True, якщо щось змінилося."""
+        if self.auction and self.auction["deadline"] <= now:
+            self._finish_auction()
+            return True
+        if self.trade and self.trade["deadline"] <= now:
+            self._say(f"🤝 {self._name(self.trade['to'])} не відповів — обмін скасовано.")
+            self.trade = None
+            self._touch()
+            return True
+        if self.deadline and self.deadline <= now:
+            self.timeout()
+            return True
+        return False
 
     # ---------- розширення, ліцензії, застава (етап 6) ----------
 
@@ -696,12 +905,15 @@ class Room:
 
     def end_turn(self, pid):
         self._require_turn(pid, PH_END)
+        self._no_trade()
         self._next_turn()
 
     def _next_turn(self):
         self.doubles_in_row = 0
         self.extra_roll = False
         self.pending = 0
+        self.trade = None
+        self.trades_this_turn = 0
         self.turn_index = (self.turn_index + 1) % len(self.turn_order)
         if self.turn_index == 0:
             self.round += 1
@@ -790,7 +1002,20 @@ class Room:
             "level": {str(pos): lvl for pos, lvl in self.level.items()},
             "mortgaged": sorted(self.mortgaged),
             "licenses": dict(self.licenses) if self.licenses is not None else None,
+            "auction": self._timed(self.auction),
+            "trade": self._timed(self.trade),
+            "bid_steps": list(BID_STEPS),
+            "trades_left": MAX_TRADES_PER_TURN - self.trades_this_turn,
+            "trade_fee_rate": TRADE_FEE_RATE,
         }
+
+    @staticmethod
+    def _timed(data):
+        if not data:
+            return None
+        out = {k: (list(v) if isinstance(v, list) else v) for k, v in data.items() if k != "deadline"}
+        out["seconds_left"] = max(0, round(data["deadline"] - time.time()))
+        return out
 
 
 class RoomManager:
@@ -887,17 +1112,23 @@ class RoomManager:
             player.connected = value
             return room
 
-    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "end_turn"}
+    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "end_turn",
+                      "pass_bid", "accept_trade", "decline_trade", "cancel_trade"}
     CELL_ACTIONS = {"build", "sell", "mortgage", "redeem"}   # потрібен номер клітинки
 
-    def act(self, code, player_id, action, pos=None):
+    def act(self, code, player_id, action, pos=None, data=None):
         """Дія гравця під час партії."""
+        data = data if isinstance(data, dict) else {}
         with self._lock:
             room = self._get(code)
             if action in self.SIMPLE_ACTIONS:
                 getattr(room, action)(player_id)
             elif action in self.CELL_ACTIONS:
                 getattr(room, action)(player_id, pos)
+            elif action == "bid":
+                room.bid(player_id, data.get("step"))
+            elif action == "propose_trade":
+                room.propose_trade(player_id, data.get("offer"))
             else:
                 raise GameError("Невідома дія")
             return room
@@ -908,8 +1139,7 @@ class RoomManager:
         changed = []
         with self._lock:
             for room in self._rooms.values():
-                if room.status == PLAYING and room.deadline and room.deadline <= now:
-                    room.timeout()
+                if room.status == PLAYING and room.tick_timers(now):
                     changed.append(room)
         return changed
 
