@@ -33,6 +33,13 @@
   }
 
   const socket = io({ transports: ["websocket", "polling"] });
+
+  // Render засинає, якщо 15 хвилин немає звичайних запитів до сайту
+  // (повідомлення гри через WebSocket він може не рахувати). Поки сторінка
+  // відкрита, раз на 4 хвилини тихо стукаємо на /health — сервер не засне посеред гри.
+  setInterval(() => {
+    fetch("/health", { cache: "no-store" }).catch(() => {});
+  }, 4 * 60 * 1000);
   socket.on("server_hello", () => setStatus("Онлайн", "online"));
   socket.on("disconnect", () => setStatus("Немає зв'язку, підключаюся знову…", "offline"));
   socket.on("connect_error", () => setStatus("Сервер прокидається, зачекай…", "offline"));
