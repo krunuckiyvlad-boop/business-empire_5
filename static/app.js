@@ -5,6 +5,7 @@
   const roomCode = document.body.dataset.room;   // код кімнати на сторінці гри
   const $ = (id) => document.getElementById(id);
 
+  const CUR = " $";  // позначка ігрових грошей
   const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   const CODE_RE = new RegExp("^[" + CODE_ALPHABET + "]{6}$");
   const CAPITALS = {
@@ -192,17 +193,220 @@
           $("wait-hint").textContent = "Чекаємо, поки " + (host ? host.name : "той, хто створив кімнату") + " почне гру.";
         }
       } else {
-        showView("play-view");
-        $("play-summary").textContent = summary(room) +
-          (room.round_limit ? " · ліміт " + room.round_limit + " кіл" : "");
-        const list = $("turn-order");
-        list.textContent = "";
-        room.turn_order.forEach((id) => {
-          const p = room.players.find((x) => x.id === id);
-          if (p) list.appendChild(playerItem(p, room));
-        });
+        renderPlay(room);
       }
     }
+
+    // ---------- Поле ----------
+    const SPECIAL = {
+      start: "▶", chance: "?", event: "!", tax: "%", fine: "§",
+      check: "⚖", forum: "◎", go_to_check: "→⚖", transport: "Т", utility: "К",
+    };
+    const LEVEL_LABELS = { expansion_1: "Розширення 1", expansion_2: "Розширення 2", corporation: "Corporation" };
+    let board = null;          // дані поля з сервера
+    let latestRoom = null;     // останній стан кімнати для поля
+
+    async function loadBoard(mode) {
+      if (board && board.mode === mode) return board;
+      const resp = await fetch("/api/board/" + encodeURIComponent(mode));
+      if (!resp.ok) throw new Error("board");
+      board = await resp.json();
+      buildBoard();
+      return board;
+    }
+
+    // Клітинка i (0…N-1) → рядок і стовпчик сітки. Старт — правий нижній кут,
+    // рух проти годинникової стрілки, як у настільній грі.
+    function gridPos(i, side) {
+      const s = side - 1;
+      if (i <= s) return [side, side - i];
+      if (i <= 2 * s) return [side - (i - s), 1];
+      if (i <= 3 * s) return [1, 1 + (i - 2 * s)];
+      return [1 + (i - 3 * s), side];
+    }
+
+    function buildBoard() {
+      const el = $("board");
+      el.querySelectorAll(".cell").forEach((c) => c.remove());
+      const side = board.size / 4 + 1;
+      el.style.setProperty("--side", side);
+      const center = $("board-center");
+      center.style.gridRow = "2 / " + side;
+      center.style.gridColumn = "2 / " + side;
+
+      board.cells.forEach((cell, i) => {
+        const [row, col] = gridPos(i, side);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cell cell-" + cell.type;
+        btn.style.gridRow = String(row);
+        btn.style.gridColumn = String(col);
+        btn.dataset.pos = String(cell.pos);
+        btn.setAttribute("aria-label", cell.pos + ". " + cell.name);
+
+        const stripe = document.createElement("span");
+        stripe.className = "stripe";
+        if (cell.group) {
+          const g = board.groups[cell.group];
+          stripe.style.background = g.color;
+          stripe.textContent = g.symbol;
+        }
+        const label = document.createElement("span");
+        label.className = "label";
+        label.textContent = cell.type === "business" ? String(cell.pos) : (SPECIAL[cell.type] || "");
+        const tokens = document.createElement("span");
+        tokens.className = "tokens";
+        btn.append(stripe, label, tokens);
+        btn.addEventListener("click", () => openCell(cell.pos));
+        el.appendChild(btn);
+      });
+    }
+
+    function placeTokens(room) {
+      document.querySelectorAll("#board .tokens").forEach((t) => { t.textContent = ""; });
+      const current = room.game && room.game.current;
+      room.turn_order.forEach((id) => {
+        const p = room.players.find((x) => x.id === id);
+        const pos = room.game ? room.game.position[id] : 1;
+        const cellEl = document.querySelector('#board .cell[data-pos="' + pos + '"] .tokens');
+        if (!p || !cellEl) return;
+        const dot = document.createElement("span");
+        dot.className = "token" + (id === current ? " current" : "");
+        dot.style.background = p.color;
+        dot.title = p.name;
+        cellEl.appendChild(dot);
+      });
+    }
+
+    async function renderPlay(room) {
+      latestRoom = room;
+      showView("play-view");
+      try {
+        await loadBoard(room.mode);
+      } catch (e) {
+        $("turn-info").textContent = "Не вдалося завантажити поле. Онови сторінку.";
+        return;
+      }
+      room = latestRoom;  // за час завантаження міг прийти новіший стан
+      placeTokens(room);
+
+      const game = room.game || { money: {}, bonus: {}, current: null, round: 1 };
+      const current = room.players.find((p) => p.id === game.current);
+      $("turn-info").textContent = current
+        ? (current.id === me ? "Твій хід" : "Хід: " + current.name)
+        : "";
+      $("round-info").textContent = "Коло " + game.round + (room.round_limit ? " з " + room.round_limit : "");
+
+      const list = $("turn-order");
+      list.textContent = "";
+      room.turn_order.forEach((id) => {
+        const p = room.players.find((x) => x.id === id);
+        if (!p) return;
+        const li = playerItem(p, room);
+        const money = document.createElement("span");
+        money.className = "money";
+        money.textContent = (game.money[id] ?? room.start_capital) + CUR;
+        li.appendChild(money);
+        if (id === game.current) li.classList.add("is-turn");
+        if (game.bonus[id]) {
+          const b = document.createElement("span");
+          b.className = "tag";
+          b.textContent = "+" + game.bonus[id] + " за чергу";
+          li.appendChild(b);
+        }
+        list.appendChild(li);
+      });
+      $("play-summary").textContent = summary(room);
+      if (!$("cell-sheet").hidden) openCell(Number($("cell-sheet").dataset.pos));
+    }
+
+    // ---------- Картка клітинки ----------
+    function addRow(table, label, value) {
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.textContent = label;
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(th, td);
+      table.appendChild(tr);
+    }
+
+    function openCell(pos) {
+      if (!board) return;
+      const cell = board.cells[pos - 1];
+      const sheet = $("cell-sheet");
+      sheet.dataset.pos = String(pos);
+      const table = $("sheet-table");
+      table.textContent = "";
+      $("sheet-title").textContent = cell.name;
+      $("sheet-note").textContent = "";
+      const stripe = $("sheet-stripe");
+      stripe.style.background = cell.group ? board.groups[cell.group].color : "var(--line)";
+
+      const typeNames = {
+        business: "Підприємство", transport: "Транспортна компанія", utility: "Комунальна компанія",
+        start: "Кутова клітинка", check: "Кутова клітинка", forum: "Кутова клітинка",
+        go_to_check: "Кутова клітинка", chance: "Картка", event: "Картка", tax: "Податок", fine: "Штраф",
+      };
+      let sub = typeNames[cell.type] + " · клітинка " + pos;
+      if (cell.group) {
+        const g = board.groups[cell.group];
+        sub = g.symbol + " " + g.label + " група · клітинка " + pos;
+      }
+      $("sheet-sub").textContent = sub;
+
+      if (cell.type === "business") {
+        addRow(table, "Ціна", cell.price + CUR);
+        addRow(table, "Крок розширення", cell.step + CUR);
+        addRow(table, "Оренда", cell.rents[0] + CUR);
+        addRow(table, "Уся група", cell.rents[0] * 2 + CUR);
+        board.levels.forEach((lvl, i) => addRow(table, LEVEL_LABELS[lvl], cell.rents[i + 1] + CUR));
+        $("sheet-note").textContent = "Розширювати можна, коли вся група твоя.";
+      } else if (cell.type === "transport") {
+        addRow(table, "Ціна", cell.price + CUR);
+        board.transport_rent.forEach((r, i) =>
+          addRow(table, "Оренда, якщо компаній " + (i + 1), r + CUR));
+        $("sheet-note").textContent = "Транспортні компанії не розширюються.";
+      } else if (cell.type === "utility") {
+        addRow(table, "Ціна", cell.price + CUR);
+        board.utility_mult.forEach((m, i) =>
+          addRow(table, "Оренда, якщо компаній " + (i + 1), "кубики × " + m));
+        $("sheet-note").textContent = "Комунальні компанії не розширюються.";
+      } else if (cell.type === "tax" || cell.type === "fine") {
+        addRow(table, "Платіж банку", cell.amount + CUR);
+      } else if (cell.type === "start") {
+        addRow(table, "За кожне нове коло", board.pass_start + CUR);
+      } else if (cell.type === "chance") {
+        $("sheet-note").textContent = "Візьми картку з колоди «Можливості».";
+      } else if (cell.type === "event") {
+        $("sheet-note").textContent = "Візьми картку з колоди «Економічні події».";
+      } else if (cell.type === "check") {
+        $("sheet-note").textContent = "Звичайна зупинка безпечна. Хто відправлений сюди, виходить, заплативши 50 $ або викинувши дубль (3 спроби).";
+      } else if (cell.type === "forum") {
+        $("sheet-note").textContent = "Безпечна зупинка: без виплат і штрафів.";
+      } else if (cell.type === "go_to_check") {
+        const check = board.cells.find((c) => c.type === "check");
+        $("sheet-note").textContent = "Фішка переходить на клітинку " + check.pos + " («" + check.name + "») без виплати за Старт.";
+      }
+
+      if (["business", "transport", "utility"].includes(cell.type)) {
+        addRow(table, "Власник", "банк (вільна)");
+      }
+
+      const room = latestRoom;
+      const here = room && room.game
+        ? room.players.filter((p) => room.game.position[p.id] === pos).map((p) => p.name)
+        : [];
+      $("sheet-here").textContent = here.length ? "Тут стоять: " + here.join(", ") : "";
+
+      sheet.hidden = false;
+      $("sheet-close").focus();
+    }
+
+    function closeCell() { $("cell-sheet").hidden = true; }
+    $("sheet-close").addEventListener("click", closeCell);
+    $("cell-sheet").addEventListener("click", (e) => { if (e.target.id === "cell-sheet") closeCell(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCell(); });
 
     async function showJoin() {
       const resp = await ask("room_info", { code: roomCode });
