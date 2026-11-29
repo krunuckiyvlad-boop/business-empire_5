@@ -596,6 +596,14 @@ class Room:
         self._say(f"{self._name(pid)} не купує {cell['name']}. 🔨 Аукціон для інших гравців: "
                   f"старт {start} $, на ставку {AUCTION_BID_SECONDS} с.")
 
+    def skip(self, pid):
+        """Не купує й не виставляє на аукціон — клітинка лишається в банку."""
+        self._require_turn(pid, PH_BUY)
+        cell = self._cell(self.pending)
+        self._say(f"{self._name(pid)} не купує {cell['name']} — клітинка лишається в банку.")
+        self.pending = 0
+        self._after_resolution()
+
     # ---------- аукціон (етап 7) ----------
 
     def _auction_left(self):
@@ -1121,7 +1129,7 @@ class RoomManager:
             player.connected = value
             return room
 
-    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "end_turn",
+    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "skip", "end_turn",
                       "pass_bid", "accept_trade", "decline_trade", "cancel_trade"}
     CELL_ACTIONS = {"build", "sell", "mortgage", "redeem"}   # потрібен номер клітинки
 
