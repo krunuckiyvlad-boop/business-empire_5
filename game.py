@@ -3,8 +3,8 @@
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
 Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
 хід гравця (етап 5), розширення, ліцензії й застава (етап 6), аукціони та
-обмін (етап 7). Далі сюди додаються картки, борги й банкрутство. У грі немає будинків і готелів — лише розширення,
-Corporation і ліцензії.
+обмін (етап 7). Далі сюди додаються картки, борги й банкрутство.
+У грі немає будинків і готелів — лише розширення, Corporation і ліцензії.
 """
 import math
 import secrets
@@ -22,7 +22,7 @@ MAX_PLAYERS = 4
 
 # Таймери, секунди
 TURN_SECONDS = 90           # лише в режимі «З таймером»
-AUCTION_BID_SECONDS = 15    # в обох режимах
+AUCTION_BID_SECONDS = 20    # в обох режимах
 TRADE_REPLY_SECONDS = 30    # в обох режимах
 DEBT_SECONDS = 90           # лише в режимі «З таймером»
 
@@ -272,6 +272,7 @@ PH_END = "end"      # усе зроблено, можна завершити х�
 PH_AUCTION = "auction"  # клітинка йде з молотка
 
 BID_STEPS = (10, 50, 100)      # на скільки можна підняти ставку
+AUCTION_START_RATE = 0.50      # аукціон починається з половини ціни
 MAX_TRADES_PER_TURN = 3        # пропозицій обміну за один хід
 TRADE_FEE_RATE = 0.10          # 10% від застави за кожну отриману клітинку в заставі
 MONEY_MAX = 100000
@@ -578,18 +579,22 @@ class Room:
         self._after_resolution()
 
     def decline(self, pid):
-        """Не купує — клітинка йде на аукціон для всіх гравців."""
+        """Не купує — клітинка йде на аукціон для інших гравців."""
         self._require_turn(pid, PH_BUY)
         pos = self.pending
         cell = self._cell(pos)
         self.pending = 0
+        start = int(cell["price"] * AUCTION_START_RATE)
         self.auction = {
-            "pos": pos, "price": 0, "leader": None, "passed": [],
+            "pos": pos, "price": start, "start": start, "leader": None,
+            "passed": [pid],          # хто відмовився купувати, той не робить ставок
+            "decliner": pid,
             "deadline": time.time() + AUCTION_BID_SECONDS,
         }
         self.phase = PH_AUCTION
         self.deadline = 0.0   # час на хід стоїть, поки йде аукціон
-        self._say(f"{self._name(pid)} не купує {cell['name']}. 🔨 Аукціон! Ставки — {AUCTION_BID_SECONDS} с.")
+        self._say(f"{self._name(pid)} не купує {cell['name']}. 🔨 Аукціон для інших гравців: "
+                  f"старт {start} $, на ставку {AUCTION_BID_SECONDS} с.")
 
     # ---------- аукціон (етап 7) ----------
 
@@ -604,8 +609,12 @@ class Room:
             raise GameError("Аукціону зараз немає")
         if pid not in self.turn_order:
             raise GameError("Ти не граєш у цій кімнаті")
-        if isinstance(step, bool) or step not in BID_STEPS:
+        # Перша ставка може бути рівно стартовою ціною (step = 0)
+        steps = (0,) + BID_STEPS if a["leader"] is None else BID_STEPS
+        if isinstance(step, bool) or step not in steps:
             raise GameError("Невірна ставка")
+        if pid == a.get("decliner"):
+            raise GameError("Ти відмовився купувати — ставки роблять інші гравці")
         if pid in a["passed"]:
             raise GameError("Ти вже сказав «пас»")
         if pid == a["leader"]:
@@ -627,7 +636,7 @@ class Room:
         if pid not in self.turn_order:
             raise GameError("Ти не граєш у цій кімнаті")
         if pid in a["passed"]:
-            raise GameError("Ти вже сказав «пас»")
+            raise GameError("Ти не береш участі в цьому аукціоні")
         if pid == a["leader"]:
             raise GameError("Твоя ставка найвища — чекай, поки інші вирішать")
         a["passed"].append(pid)
