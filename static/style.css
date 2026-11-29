@@ -108,6 +108,8 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   background: var(--red);
 }
 
+.install-hint { font-size: 0.95rem; }
+
 /* ---------- Кнопки ---------- */
 .button {
   display: block;
@@ -240,9 +242,11 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .board-wrap { position: relative; }
 .board {
   --side: 11;
+  --inner: 9;
+  --corner: 1.35fr;     /* кутові клітинки більші, як на справжній дошці */
   display: grid;
-  grid-template-columns: repeat(var(--side), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--side), minmax(0, 1fr));
+  grid-template-columns: var(--corner) repeat(var(--inner), minmax(0, 1fr)) var(--corner);
+  grid-template-rows: var(--corner) repeat(var(--inner), minmax(0, 1fr)) var(--corner);
   gap: 2px;
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -899,6 +903,122 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 @keyframes deck-flip-r { 0% { transform: rotate(6deg) rotateY(90deg) scale(1.2); } 100% { transform: rotate(6deg); } }
 .deck:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
+/* ---------- Кутові клітинки, назви й ціни ---------- */
+.cell .cname, .cell .cprice { display: none; }
+.cell.corner { justify-content: center; gap: 2px; }
+.cell.corner .icon { font-size: clamp(16px, 5.2vw, 30px); margin: 0; }
+.cell .corner-label {
+  font-size: clamp(5.5px, 1.6vw, 9px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-align: center;
+  padding: 0 2px;
+}
+.cell-start.corner { background: radial-gradient(circle at 50% 40%, #fff3c4, var(--gold) 90%); }
+.cell-check.corner { background: radial-gradient(circle at 50% 40%, #f3f6fb, #c9d6e8 90%); }
+.cell-forum.corner { background: radial-gradient(circle at 50% 40%, #fff7ea, #f3d9b0 90%); }
+.cell-go_to_check.corner { background: radial-gradient(circle at 50% 40%, #ffe9ea, #f2a3aa 90%); }
+.cell-go_to_check .corner-label { color: var(--red-dark); }
+
+/* ---------- 3D: поле як дошка на столі ---------- */
+.board-wrap { transition: padding 0.3s; }
+.board { transition: transform 0.5s ease, box-shadow 0.5s ease; }
+.board-wrap.is-3d { perspective: 1500px; perspective-origin: 50% -20%; padding-bottom: 10px; }
+.board-wrap.is-3d .board {
+  transform: rotateX(26deg) scale(0.97);
+  transform-origin: 50% 88%;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.1),
+    0 2px 0 #5a381b, 0 4px 0 #533318, 0 6px 0 #4a2e16, 0 8px 0 #432912, 0 10px 0 #3b2410,
+    0 30px 40px rgba(0, 0, 0, 0.55);
+}
+.board-wrap.is-3d .token {
+  width: clamp(12px, 3.8vw, 17px);
+  height: clamp(17px, 5.4vw, 25px);
+  margin-top: -8px;
+  border-radius: 50% 50% 38% 38% / 42% 42% 58% 58%;
+  background-image: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.75) 0 16%, transparent 36%),
+    linear-gradient(to bottom, transparent 55%, rgba(0, 0, 0, 0.25));
+  box-shadow: 0 4px 3px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.board-wrap.is-3d .token.current { box-shadow: 0 4px 3px rgba(0, 0, 0, 0.55), 0 0 0 2px var(--gold); }
+.board-wrap.is-3d .cell .lvl { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+.board-wrap.is-3d .deck, .board-wrap.is-3d .die { filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.35)); }
+
+/* Кнопки «3D» і «Звук» */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.board-tools { display: flex; gap: 6px; flex: none; }
+.tool-btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--paper-line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tool-btn:active { transform: scale(0.95); }
+
+/* ---------- Головна сторінка ---------- */
+.hero { position: relative; }
+.hero .tagline { font-size: 1.05rem; }
+.dice-pair.bounce .die:first-child { animation: dice-hop-l 2.6s ease-in-out infinite; }
+.dice-pair.bounce .die:last-child { animation: dice-hop-r 2.6s ease-in-out 0.25s infinite; }
+@keyframes dice-hop-l { 0%, 70%, 100% { transform: rotate(-12deg) translateY(0); } 80% { transform: rotate(-30deg) translateY(-18px); } 90% { transform: rotate(-8deg) translateY(0); } }
+@keyframes dice-hop-r { 0%, 70%, 100% { transform: rotate(9deg) translateY(0); } 80% { transform: rotate(30deg) translateY(-18px); } 90% { transform: rotate(6deg) translateY(0); } }
+.float-coin, .float-token { position: absolute; pointer-events: none; animation: float-y 4s ease-in-out infinite; }
+.float-coin {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-weight: 800;
+  color: #6b4a00;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gold) 60%, var(--gold-dark));
+  box-shadow: 0 3px 0 var(--gold-dark), 0 6px 10px rgba(0, 0, 0, 0.3);
+}
+.float-coin.c1 { top: 18px; left: 6%; }
+.float-coin.c2 { top: 120px; right: 5%; width: 26px; height: 26px; font-size: 0.8rem; animation-delay: 1.2s; }
+.float-token { width: 20px; height: 28px; border-radius: 50% 50% 38% 38% / 42% 42% 58% 58%; border: 2px solid #fff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4); }
+.float-token.t1 { background: #2563eb; top: 150px; left: 9%; animation-delay: 0.6s; }
+.float-token.t2 { background: #e11d48; top: 30px; right: 10%; animation-delay: 2s; }
+@keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+.button.big-cta { min-height: 64px; font-size: 1.25rem; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.tile-icon { font-size: 2rem; line-height: 1.1; }
+.tile small { color: var(--ink-soft); font-size: 0.8rem; }
+
+/* ---------- Лобі ---------- */
+.page-title { text-align: center; }
+.lobby-card { border-top: 6px solid var(--gold); }
+.choices .ch-icon { display: block; font-style: normal; font-size: 1.5rem; line-height: 1.2; }
+.choices label span.cap-bill {
+  background:
+    radial-gradient(circle at 14px 50%, rgba(255, 255, 255, 0.5) 0 5px, transparent 6px),
+    linear-gradient(135deg, #d6f1dc, #b9e4c3 60%, #cdeed5);
+  border-color: #8cc79b;
+  color: #0f3d22;
+}
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
@@ -916,8 +1036,24 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .side { position: sticky; top: 24px; }
   .play .action-bar { position: static; padding: 0; background: none; box-shadow: none; border: 0; order: -1; }
   .play .action-note { color: #fff; font-size: 1rem; }
-  .cell .icon { font-size: clamp(16px, 1.9vw, 26px); margin: 4px 0 0; }
-  .cell .num { display: block; font-size: 11px; font-weight: 700; color: var(--ink-soft); line-height: 1; margin-top: 3px; }
+  .cell .icon { font-size: clamp(15px, 1.6vw, 22px); margin: 3px 0 0; }
+  .cell .cname {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding: 0 2px;
+    margin-top: 2px;
+    font-size: clamp(7px, 0.62vw, 9.5px);
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--ink);
+    text-align: center;
+  }
+  .cell .cprice { font-size: clamp(8px, 0.7vw, 10.5px); font-weight: 800; color: var(--ink-soft); margin-top: auto; padding-bottom: 2px; }
+  .cell.corner .icon { font-size: clamp(22px, 2.6vw, 36px); }
+  .cell .corner-label { font-size: clamp(8px, 0.8vw, 11px); }
+  .cell .num { display: none; }
   .cell .stripe { font-size: 11px; }
   .cell .lvl { font-size: 12px; padding: 1px 4px; }
   .token { width: 28px; height: 28px; font-size: 14px; border-width: 2px; }
@@ -968,8 +1104,11 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .board-wrap { position: sticky; top: 6px; }
   .board { width: calc(100vh - 12px); width: calc(100dvh - 12px); padding: 3px; gap: 1px; }
   .cell .icon { font-size: 3.4vh; margin: auto 0; }
-  .cell .num { display: none; }
+  .cell .num, .cell .cname, .cell .cprice { display: none; }
+  .cell.corner .icon { font-size: 4.4vh; }
+  .cell .corner-label { font-size: 1.4vh; }
   .cell .stripe { font-size: 1.6vh; }
+  .board-wrap.is-3d .board { transform: rotateX(18deg) scale(0.96); }
   .cell .lvl { font-size: 1.8vh; }
   .token { width: 3.6vh; height: 3.6vh; border-width: 1.5px; }
   .board-center { gap: 3px; padding: 3px; }
