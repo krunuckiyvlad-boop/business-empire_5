@@ -202,9 +202,10 @@ def on_start_game(data):
 @lobby_action
 def on_game_action(data):
     """Хід гравця: roll, pay_check, buy, decline, end_turn,
-    а також build, sell, mortgage, redeem (з номером клітинки pos)."""
+    build, sell, mortgage, redeem (з номером клітинки pos),
+    bid (step), pass_bid, propose_trade (offer), accept_trade, decline_trade, cancel_trade."""
     code, player_id = _current()
-    room = rooms.act(code, player_id, data.get("action"), data.get("pos"))
+    room = rooms.act(code, player_id, data.get("action"), data.get("pos"), data)
     _broadcast(room)
     return _ok()
 
