@@ -130,7 +130,10 @@
   // ---------- Сторінка кімнати ----------
   if (page === "game") {
     const views = ["join-view", "wait-view", "play-view", "error-view"];
-    function showView(id) { views.forEach((v) => show($(v), v === id)); }
+    function showView(id) {
+      views.forEach((v) => show($(v), v === id));
+      if (id !== "wait-view") show($("start-bar"), false);
+    }
 
     let me = null;          // мій id гравця
 
@@ -182,7 +185,7 @@
 
         const iAmHost = room.host_id === me;
         const enough = room.players.length >= room.min_players;
-        show($("start-btn"), iAmHost);
+        show($("start-bar"), iAmHost);
         $("start-btn").disabled = !enough;
         const host = room.players.find((p) => p.id === room.host_id);
         if (iAmHost) {
@@ -290,12 +293,32 @@
       room = latestRoom;  // за час завантаження міг прийти новіший стан
       placeTokens(room);
 
-      const game = room.game || { money: {}, bonus: {}, current: null, round: 1 };
+      const game = room.game || { money: {}, bonus: {}, current: null, round: 1, position: {} };
       const current = room.players.find((p) => p.id === game.current);
-      $("turn-info").textContent = current
-        ? (current.id === me ? "Твій хід" : "Хід: " + current.name)
-        : "";
+      const myTurn = !!current && current.id === me;
+      const pill = $("turn-info");
+      pill.textContent = "";
+      if (current) {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = current.color;
+        pill.append(dot, document.createTextNode(myTurn ? "Твій хід!" : "Ходить " + current.name));
+      }
       $("round-info").textContent = "Коло " + game.round + (room.round_limit ? " з " + room.round_limit : "");
+
+      // Підсвітка клітинки, де стоїть той, хто ходить
+      document.querySelectorAll("#board .cell.active-cell").forEach((c) => c.classList.remove("active-cell"));
+      if (current && game.position[current.id]) {
+        const activeCell = document.querySelector('#board .cell[data-pos="' + game.position[current.id] + '"]');
+        if (activeCell) activeCell.classList.add("active-cell");
+      }
+
+      // Головна кнопка дії. Кубики запрацюють на етапі 5.
+      $("main-action").disabled = true;
+      $("action-note").textContent = myTurn
+        ? "Твій хід! Кубики запрацюють на наступному етапі."
+        : (current ? "Зараз ходить " + current.name + ". Чекай свою чергу." : "");
+      showTapHint();
 
       const list = $("turn-order");
       list.textContent = "";
@@ -341,7 +364,8 @@
       $("sheet-title").textContent = cell.name;
       $("sheet-note").textContent = "";
       const stripe = $("sheet-stripe");
-      stripe.style.background = cell.group ? board.groups[cell.group].color : "var(--line)";
+      stripe.style.background = cell.group ? board.groups[cell.group].color : "var(--wood)";
+      hideTapHint();
 
       const typeNames = {
         business: "Підприємство", transport: "Транспортна компанія", utility: "Комунальна компанія",
@@ -404,6 +428,11 @@
     }
 
     function closeCell() { $("cell-sheet").hidden = true; }
+
+    // Підказка «торкнись клітинки» — показується, доки гравець її не закриє
+    function showTapHint() { show($("tap-hint"), !store.get("be-hint-cells")); }
+    function hideTapHint() { store.set("be-hint-cells", true); show($("tap-hint"), false); }
+    $("tap-hint-close").addEventListener("click", hideTapHint);
     $("sheet-close").addEventListener("click", closeCell);
     $("cell-sheet").addEventListener("click", (e) => { if (e.target.id === "cell-sheet") closeCell(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCell(); });
@@ -470,7 +499,7 @@
         $("share-link").select();
         btn.textContent = "Виділено — скопіюй вручну";
       }
-      setTimeout(() => { btn.textContent = "Копіювати посилання"; }, 2000);
+      setTimeout(() => { btn.textContent = "Копіювати посилання для друзів"; }, 2000);
     });
 
     $("start-btn").addEventListener("click", async () => {
