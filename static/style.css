@@ -125,7 +125,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 
 /* Вибір теми */
 .theme-pick h2 { margin-bottom: 8px; }
-.swatches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .swatch {
   display: flex;
   flex-direction: column;
@@ -1497,3 +1497,74 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 @media (hover: hover) {
   .cell:hover { filter: brightness(1.06); }
 }
+
+
+/* ---------- Мафія: нуар, прожектор, чорні машини ---------- */
+:root[data-theme="mafia"] {
+  --felt: #3a0f12;
+  --felt-light: #6a1a1f;
+  --felt-dark: #140405;
+  --wood: #1b1b1d;
+  --wood-dark: #050505;
+  --bar: rgba(14, 6, 6, 0.97);
+}
+:root[data-theme="mafia"] body {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%0A%3Cg fill='%23ffffff' opacity='0.045'%3E%0A%3Cg transform='translate%2820 30%29 rotate%28-18%29'%3E%3Cpath d='M6 10h44l2 4h6v6H34l-3 4-2 14h-11l3-14-2-2H6z M31 24c0 4-2 6-6 6' /%3E%3C/g%3E%0A%3Cg transform='translate%28130 140%29 rotate%28160%29 scale%280.9%29'%3E%3Cpath d='M6 10h44l2 4h6v6H34l-3 4-2 14h-11l3-14-2-2H6z M31 24c0 4-2 6-6 6' /%3E%3C/g%3E%0A%3Ctext x='150' y='60' font-size='28' font-family='Georgia%2Cserif' font-weight='bold'%3E%24%3C/text%3E%0A%3Ctext x='40' y='190' font-size='22' font-family='Georgia%2Cserif' font-weight='bold'%3E%24%3C/text%3E%0A%3C/g%3E%0A%3Cg fill='%23000' opacity='0.5'%3E%3Ccircle cx='175' cy='105' r='3'/%3E%3Ccircle cx='70' cy='120' r='2.5'/%3E%3C/g%3E%0A%3Cg fill='none' stroke='%23000' stroke-opacity='0.35' stroke-width='0.8'%3E%3Cpath d='M175 105l6-5M175 105l-5-6M175 105l7 3M70 120l-5 4M70 120l5 3'/%3E%3C/g%3E%0A%3C/svg%3E") 0 0 / 220px 220px,
+    radial-gradient(ellipse at 50% 20%, #3a3230 0%, #1a1515 45%, #070505 100%);
+  background-attachment: fixed;
+}
+/* місто-силует */
+:root[data-theme="mafia"] body::before {
+  top: auto;
+  height: 30vh;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 220' preserveAspectRatio='xMidYMax slice'%3E%3Cg fill='%230c0a0a'%3E%3Crect x='0' y='31' width='88' height='189'/%3E%3Crect x='88' y='97' width='73' height='123'/%3E%3Crect x='164' y='96' width='86' height='124'/%3E%3Cpolygon points='164%2C96 207.0%2C74 250%2C96'/%3E%3Crect x='254' y='102' width='75' height='118'/%3E%3Cpolygon points='254%2C102 291.5%2C80 329%2C102'/%3E%3Crect x='333' y='132' width='99' height='88'/%3E%3Crect x='435' y='71' width='64' height='149'/%3E%3Crect x='499' y='121' width='65' height='99'/%3E%3Crect x='565' y='122' width='104' height='98'/%3E%3Crect x='669' y='134' width='105' height='86'/%3E%3Crect x='776' y='114' width='75' height='106'/%3E%3Crect x='852' y='93' width='85' height='127'/%3E%3Cpolygon points='852%2C93 894.5%2C71 937%2C93'/%3E%3Crect x='941' y='80' width='86' height='140'/%3E%3Crect x='1028' y='81' width='94' height='139'/%3E%3Crect x='1122' y='101' width='62' height='119'/%3E%3Cpolygon points='1122%2C101 1153.0%2C79 1184%2C101'/%3E%3Crect x='1188' y='98' width='70' height='122'/%3E%3C/g%3E%3Cg fill='%23c9a24a' opacity='0.55'%3E%3Crect x='56' y='103' width='7' height='9'/%3E%3Crect x='72' y='103' width='7' height='9'/%3E%3Crect x='56' y='143' width='7' height='9'/%3E%3Crect x='72' y='143' width='7' height='9'/%3E%3Crect x='72' y='163' width='7' height='9'/%3E%3Crect x='56' y='183' width='7' height='9'/%3E%3Crect x='8' y='203' width='7' height='9'/%3E%3Crect x='24' y='203' width='7' height='9'/%3E%3Crect x='56' y='203' width='7' height='9'/%3E%3Crect x='72' y='203' width='7' height='9'/%3E%3Crect x='96' y='109' width='7' height='9'/%3E%3Crect x='112' y='149' width='7' height='9'/%3E%3Crect x='128' y='169' width='7' height='9'/%3E%3Crect x='236' y='108' width='7' height='9'/%3E%3Crect x='236' y='128' width='7' height='9'/%3E%3Crect x='204' y='148' width='7' height='9'/%3E%3Crect x='188' y='168' width='7' height='9'/%3E%3Crect x='236' y='168' width='7' height='9'/%3E%3Crect x='278' y='134' width='7' height='9'/%3E%3Crect x='294' y='134' width='7' height='9'/%3E%3Crect x='310' y='134' width='7' height='9'/%3E%3Crect x='373' y='144' width='7' height='9'/%3E%3Crect x='421' y='144' width='7' height='9'/%3E%3Crect x='421' y='184' width='7' height='9'/%3E%3Crect x='341' y='204' width='7' height='9'/%3E%3Crect x='405' y='204' width='7' height='9'/%3E%3Crect x='459' y='83' width='7' height='9'/%3E%3Crect x='523' y='173' width='7' height='9'/%3E%3Crect x='507' y='193' width='7' height='9'/%3E%3Crect x='621' y='134' width='7' height='9'/%3E%3Crect x='677' y='186' width='7' height='9'/%3E%3Crect x='693' y='186' width='7' height='9'/%3E%3Crect x='725' y='186' width='7' height='9'/%3E%3Crect x='709' y='206' width='7' height='9'/%3E%3Crect x='757' y='206' width='7' height='9'/%3E%3Crect x='800' y='126' width='7' height='9'/%3E%3Crect x='816' y='126' width='7' height='9'/%3E%3Crect x='816' y='146' width='7' height='9'/%3E%3Crect x='800' y='186' width='7' height='9'/%3E%3Crect x='908' y='205' width='7' height='9'/%3E%3Crect x='949' y='92' width='7' height='9'/%3E%3Crect x='981' y='92' width='7' height='9'/%3E%3Crect x='965' y='152' width='7' height='9'/%3E%3Crect x='1100' y='93' width='7' height='9'/%3E%3Crect x='1068' y='133' width='7' height='9'/%3E%3Crect x='1130' y='113' width='7' height='9'/%3E%3Crect x='1130' y='193' width='7' height='9'/%3E%3Crect x='1244' y='170' width='7' height='9'/%3E%3Crect x='1228' y='190' width='7' height='9'/%3E%3C/g%3E%3C/svg%3E") bottom center / auto 100% repeat-x;
+  filter: drop-shadow(0 -6px 20px rgba(0, 0, 0, 0.6));
+}
+/* прожектор, що повільно водить світлом по небу */
+:root[data-theme="mafia"]::before {
+  content: "";
+  position: fixed;
+  left: 50%;
+  bottom: -10vh;
+  width: 140vmax;
+  height: 140vmax;
+  margin-left: -70vmax;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  background: conic-gradient(from -8deg at 50% 100%, transparent 0deg, rgba(255, 236, 180, 0.13) 4deg, rgba(255, 236, 180, 0.13) 12deg, transparent 16deg, transparent 360deg);
+  animation: mafia-search 14s ease-in-out infinite alternate;
+}
+@keyframes mafia-search {
+  from { transform: rotate(-40deg); }
+  to { transform: rotate(40deg); }
+}
+/* чорні машини їдуть вулицею */
+:root[data-theme="mafia"]::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 58px;
+  pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='70' viewBox='0 0 900 70'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23ffe9a8' stop-opacity='0.45'/%3E%3Cstop offset='1' stop-color='%23ffe9a8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%0A%3Cpolygon points='167%2C38 300%2C22 300%2C62' fill='url%28%23b%29'/%3E%3Cg transform='translate%280 0%29 scale%281%29'%3E%0A%3Cpath fill='%23050505' d='M8 46 C8 38 14 36 22 35 L40 33 L52 18 C55 15 58 14 62 14 L104 14 C109 14 112 16 114 20 L124 33 L150 35 C160 36 166 40 166 46 L166 52 L8 52 Z'/%3E%0A%3Cpath fill='%2323262b' d='M58 20 L66 18 L84 18 L84 32 L48 32 Z M90 18 L104 18 C107 18 109 19 110 21 L118 32 L90 32 Z'/%3E%0A%3Crect x='2' y='44' width='10' height='4' fill='%23111'/%3E%3Crect x='160' y='42' width='8' height='4' fill='%23111'/%3E%0A%3Ccircle cx='164' cy='40' r='3' fill='%23ffe08a'/%3E%0A%3Ccircle cx='40' cy='52' r='10' fill='%23000'/%3E%3Ccircle cx='40' cy='52' r='4' fill='%23666'/%3E%0A%3Ccircle cx='134' cy='52' r='10' fill='%23000'/%3E%3Ccircle cx='134' cy='52' r='4' fill='%23666'/%3E%0A%3C/g%3E%0A%3Cpolygon points='637%2C38 760%2C26 760%2C58' fill='url%28%23b%29'/%3E%3Cg transform='translate%28470 0%29 scale%281%29'%3E%0A%3Cpath fill='%230b0b0d' d='M8 46 C8 38 14 36 22 35 L40 33 L52 18 C55 15 58 14 62 14 L104 14 C109 14 112 16 114 20 L124 33 L150 35 C160 36 166 40 166 46 L166 52 L8 52 Z'/%3E%0A%3Cpath fill='%2323262b' d='M58 20 L66 18 L84 18 L84 32 L48 32 Z M90 18 L104 18 C107 18 109 19 110 21 L118 32 L90 32 Z'/%3E%0A%3Crect x='2' y='44' width='10' height='4' fill='%23111'/%3E%3Crect x='160' y='42' width='8' height='4' fill='%23111'/%3E%0A%3Ccircle cx='164' cy='40' r='3' fill='%23ffe08a'/%3E%0A%3Ccircle cx='40' cy='52' r='10' fill='%23000'/%3E%3Ccircle cx='40' cy='52' r='4' fill='%23666'/%3E%0A%3Ccircle cx='134' cy='52' r='10' fill='%23000'/%3E%3Ccircle cx='134' cy='52' r='4' fill='%23666'/%3E%0A%3C/g%3E%0A%3C/svg%3E") 0 100% / auto 46px repeat-x,
+    linear-gradient(to top, #050404 0 10px, transparent 10px);
+  animation: mafia-drive 22s linear infinite;
+  opacity: 0.95;
+}
+@keyframes mafia-drive {
+  from { background-position: -657px 100%, 0 0; }
+  to { background-position: 0 100%, 0 0; }
+}
+:root[data-theme="mafia"] .board-wrap .board { box-shadow: 0 0 0 2px #c9a24a, 0 0 0 5px #0a0a0a, 0 22px 50px rgba(0, 0, 0, 0.8); }
+:root[data-theme="mafia"] .board-center .logo { color: #e8c26a; font-family: Georgia, "Times New Roman", serif; letter-spacing: 0.06em; }
+:root[data-theme="mafia"] .board-center {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 14px),
+    radial-gradient(ellipse at 50% 40%, var(--felt-light), var(--felt) 70%);
+}
+:root[data-theme="mafia"] .on-felt, :root[data-theme="mafia"] .title { font-family: Georgia, "Times New Roman", serif; }
+.swatch[data-theme="mafia"] { --sw-felt: #140405; --sw-light: #6a1a1f; --sw-wood: #c9a24a; }
+:root[data-theme="mafia"] .page { z-index: 1; }
