@@ -1264,3 +1264,199 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   }
   .sheet-stripe { border-radius: 18px 0 0 0; }
 }
+
+/* ---------- Повне 3D на ноутбуці: поле крутиться, будиночки, фігурки, 3D-кубики ---------- */
+.bld, .cam-ctrl, .cam-tip { display: none; }
+.board-wrap.pro3d {
+  perspective: 1800px;
+  perspective-origin: 50% 25%;
+  padding: 26px 0 40px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.board-wrap.pro3d.dragging { cursor: grabbing; }
+.board-wrap.is-3d.pro3d .board {
+  --rx: 42deg;
+  --rz: 0deg;
+  --brz: calc(-1 * var(--rz));
+  position: relative;
+  transform: rotateX(var(--rx)) rotateZ(var(--rz)) scale(0.93);
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  transition: none;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12), inset 0 0 30px rgba(0, 0, 0, 0.35);
+}
+.board-wrap.is-3d.pro3d .board.cam-smooth { transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Товщина дошки і тінь на столі */
+.board-wrap.is-3d.pro3d .board::before,
+.board-wrap.is-3d.pro3d .board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.board-wrap.is-3d.pro3d .board::before { background: #3b2410; transform: translateZ(-14px); }
+.board-wrap.is-3d.pro3d .board::after {
+  inset: -4%;
+  border-radius: 24px;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+  transform: translateZ(-40px);
+}
+.board-wrap.is-3d.pro3d .cell,
+.board-wrap.is-3d.pro3d .cell .tokens,
+.board-wrap.is-3d.pro3d .board-center,
+.board-wrap.is-3d.pro3d .center-row,
+.board-wrap.is-3d.pro3d #dice { transform-style: preserve-3d; overflow: visible; }
+.board-wrap.is-3d.pro3d .cell:active { transform: none; }
+/* Центр завжди читається, як би не повернули поле */
+.board-wrap.is-3d.pro3d .board-center { transform: rotateZ(var(--brz)); }
+.board-wrap.is-3d.pro3d .board.cam-smooth .board-center { transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.board-wrap.is-3d.pro3d .cell .lvl { display: none; }
+
+/* Фігурки-пішаки стоять на полі й завжди дивляться на тебе */
+.board-wrap.is-3d.pro3d .token {
+  position: relative;
+  width: 22px;
+  height: 36px;
+  margin: 0 -3px;
+  border: 0;
+  border-radius: 0;
+  background: none !important;
+  box-shadow: none;
+  font-size: 0;
+  transform-origin: 50% 100%;
+  transform: rotateZ(var(--brz)) rotateX(-90deg);
+  animation: none;
+}
+.board-wrap.is-3d.pro3d .token::before,
+.board-wrap.is-3d.pro3d .token::after { content: ""; position: absolute; left: 50%; }
+.board-wrap.is-3d.pro3d .token::before {
+  bottom: 0;
+  width: 22px;
+  height: 24px;
+  margin-left: -11px;
+  border-radius: 50% 50% 14% 14% / 80% 80% 14% 14%;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.35) 38%, rgba(0, 0, 0, 0.35)), var(--pc);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.board-wrap.is-3d.pro3d .token::after {
+  top: 0;
+  width: 15px;
+  height: 15px;
+  margin-left: -7.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 16%, transparent 42%), var(--pc);
+  box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.board-wrap.is-3d.pro3d .token.current {
+  filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 2px var(--gold));
+  animation: bob3 1.2s ease-in-out infinite;
+}
+.board-wrap.is-3d.pro3d .token.moving { animation: hop3 0.33s ease-out; }
+@keyframes bob3 {
+  0%, 100% { transform: rotateZ(var(--brz)) rotateX(-90deg) translateY(0); }
+  50% { transform: rotateZ(var(--brz)) rotateX(-90deg) translateY(-6px); }
+}
+@keyframes hop3 {
+  0% { transform: rotateZ(var(--brz)) rotateX(-90deg) translateY(-22px); }
+  100% { transform: rotateZ(var(--brz)) rotateX(-90deg) translateY(0); }
+}
+
+/* Будиночки на фірмах: Р1 — 1 будиночок, Р2 — 2, Corporation — вежа */
+.board-wrap.is-3d.pro3d .bld {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.board-wrap.is-3d.pro3d .house {
+  display: block;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  transform-origin: 50% 100%;
+  transform: rotateZ(var(--brz)) rotateX(-90deg);
+  animation: rise3 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.board-wrap.is-3d.pro3d .house.tower { font-size: 34px; }
+@keyframes rise3 {
+  0% { transform: rotateZ(var(--brz)) rotateX(-90deg) scale(0); }
+  100% { transform: rotateZ(var(--brz)) rotateX(-90deg) scale(1); }
+}
+
+/* 3D-кубики */
+.board-wrap.is-3d.pro3d #dice { gap: 22px; }
+.board-wrap.is-3d.pro3d .die3 {
+  --ds: 40px;
+  width: var(--ds);
+  height: var(--ds);
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--ds) / 2)) rotateZ(var(--dz));
+}
+.board-wrap.is-3d.pro3d .die3.rolling { animation: tumble3 0.9s cubic-bezier(0.25, 0.7, 0.35, 1) both; }
+@keyframes tumble3 {
+  0% { transform: translateZ(160px) rotateX(620deg) rotateY(410deg) rotateZ(var(--dz)); }
+  55% { transform: translateZ(calc(var(--ds) / 2 + 30px)) rotateX(40deg) rotateY(-20deg) rotateZ(var(--dz)); }
+  78% { transform: translateZ(calc(var(--ds) / 2)) rotateX(-8deg) rotateY(6deg) rotateZ(var(--dz)); }
+  100% { transform: translateZ(calc(var(--ds) / 2)) rotateZ(var(--dz)); }
+}
+.board-wrap.is-3d.pro3d .cube { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.board-wrap.is-3d.pro3d .face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 5px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #ffffff, #ece3cf);
+  box-shadow: inset 0 0 0 1px #d6c9a8, inset 0 -3px 5px rgba(0, 0, 0, 0.12);
+  backface-visibility: hidden;
+}
+.board-wrap.is-3d.pro3d .face .pip { width: 7px; height: 7px; }
+.board-wrap.is-3d.pro3d .f-top { transform: translateZ(calc(var(--ds) / 2)); }
+.board-wrap.is-3d.pro3d .f-bottom { transform: rotateX(180deg) translateZ(calc(var(--ds) / 2)); }
+.board-wrap.is-3d.pro3d .f-n { transform: rotateX(90deg) translateZ(calc(var(--ds) / 2)); background: linear-gradient(#f3ead6, #d9ccad); }
+.board-wrap.is-3d.pro3d .f-s { transform: rotateX(-90deg) translateZ(calc(var(--ds) / 2)); background: linear-gradient(#f3ead6, #d9ccad); }
+.board-wrap.is-3d.pro3d .f-e { transform: rotateY(90deg) translateZ(calc(var(--ds) / 2)); background: linear-gradient(90deg, #e6dcc4, #cfc09d); }
+.board-wrap.is-3d.pro3d .f-w { transform: rotateY(-90deg) translateZ(calc(var(--ds) / 2)); background: linear-gradient(90deg, #cfc09d, #e6dcc4); }
+.board-wrap.is-3d.pro3d .deck { filter: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 3px 0 #b9ab8a, 0 5px 0 #a89a79, 0 10px 14px rgba(0, 0, 0, 0.4); }
+
+/* Кнопки камери */
+.board-wrap.pro3d .cam-ctrl {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+.board-wrap.pro3d .cam-ctrl button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: 700 16px/1 inherit;
+  cursor: pointer;
+}
+.board-wrap.pro3d .cam-ctrl button:hover { background: rgba(0, 0, 0, 0.55); }
+.board-wrap.pro3d .cam-tip {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 6px;
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
