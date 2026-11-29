@@ -4,7 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f5a36">
-  <title>{% if page == 'game' %}Кімната {{ room_code }} — {% elif page == 'lobby' %}Лобі — {% endif %}BUSINESS EMPIRE</title>
+  <title>{% if page == 'game' %}Кімната {{ room_code }} — BUSINESS EMPIRE{% elif page == 'lobby' %}Нова гра — BUSINESS EMPIRE{% else %}BUSINESS EMPIRE — онлайн бізнес-гра з друзями на телефоні{% endif %}</title>
+  <meta name="description" content="BUSINESS EMPIRE — безкоштовна онлайн бізнес-гра для 2–4 друзів, схожа на Монополію. Купуй фірми, збирай групи, будуй Corporation, торгуй і перемагай. Кожен грає на своєму телефоні чи ноутбуці, без реєстрації.">
+  {% if page == 'game' %}<meta name="robots" content="noindex">{% endif %}
+  {% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
+  <link rel="canonical" href="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BUSINESS EMPIRE — бізнес-гра з друзями">
+  <meta property="og:description" content="Онлайн бізнес-гра для 2–4 друзів: купуй фірми, будуй Corporation, торгуй і перемагай. Кожен грає на своєму телефоні.">
+  <meta property="og:image" content="{{ request.url_root.rstrip('/') }}{{ url_for('static', filename='icon-512.png') }}">
+  <meta property="og:url" content="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <meta property="og:locale" content="uk_UA">
+  <!-- Застосунок на телефоні -->
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Business Empire">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -14,26 +32,42 @@
   <main class="page">
     {% if page == 'home' %}
       <section class="hero">
-        <div class="dice-pair" aria-hidden="true">
+        <span class="float-coin c1" aria-hidden="true">$</span>
+        <span class="float-coin c2" aria-hidden="true">$</span>
+        <span class="float-token t1" aria-hidden="true"></span>
+        <span class="float-token t2" aria-hidden="true"></span>
+        <div class="dice-pair bounce" aria-hidden="true">
           <div class="die"><span class="pip" style="grid-area:1/1"></span><span class="pip" style="grid-area:2/2"></span><span class="pip" style="grid-area:3/3"></span></div>
           <div class="die"><span class="pip" style="grid-area:1/1"></span><span class="pip" style="grid-area:1/3"></span><span class="pip" style="grid-area:2/2"></span><span class="pip" style="grid-area:3/1"></span><span class="pip" style="grid-area:3/3"></span></div>
         </div>
         <h1 class="title">BUSINESS<br>EMPIRE</h1>
-        <p>Купуй бізнеси, збирай групи, розширюйся до Corporation. Гра для 2–4 друзів, кожен грає на своєму телефоні чи ноутбуці.</p>
+        <p class="tagline">Бізнес-гра для 2–4 друзів. Кожен грає на своєму телефоні чи ноутбуці.</p>
       </section>
-      <a class="button gold" href="{{ url_for('lobby') }}">Грати</a>
-      <section class="card">
+      <a class="button gold big-cta" href="{{ url_for('lobby') }}">🎲 Почати гру</a>
+      <a class="button secondary" href="{{ url_for('lobby') }}#join">🔑 Увійти за кодом друга</a>
+      <button id="install-btn" class="button secondary" type="button" hidden>📲 Встановити гру на телефон</button>
+      <div id="ios-hint" class="card install-hint" hidden>
+        <b>📲 Встановити на iPhone:</b> натисни <b>«Поділитися»</b> ⬆️ внизу Safari, потім <b>«На екран „Додому“»</b>.
+      </div>
+      <section class="tiles">
+        <div class="tile"><span class="tile-icon">🏢</span><b>Купуй фірми</b><small>від крамниці до банку</small></div>
+        <div class="tile"><span class="tile-icon">🏗️</span><b>Будуй</b><small>розширення й Corporation</small></div>
+        <div class="tile"><span class="tile-icon">🤝</span><b>Торгуй</b><small>обмін і аукціони</small></div>
+        <div class="tile"><span class="tile-icon">🏆</span><b>Перемагай</b><small>найбільший капітал</small></div>
+      </section>
+      <section class="card how">
+        <h2>Як почати</h2>
         <ul class="feature-list">
           <li><span class="bullet">1</span><div><b>Створи кімнату</b>Обери режим і стартовий капітал.</div></li>
           <li><span class="bullet">2</span><div><b>Поклич друзів</b>Надішли їм посилання або код із 6 символів.</div></li>
-          <li><span class="bullet">3</span><div><b>Грайте</b>Кидайте кубики, купуйте й збирайте оренду.</div></li>
+          <li><span class="bullet">3</span><div><b>Грайте</b>Кидайте кубики, купуйте фірми й збирайте оренду.</div></li>
         </ul>
       </section>
 
     {% elif page == 'lobby' %}
-      <h1 class="on-felt">Нова гра</h1>
+      <h1 class="on-felt page-title">🎲 Нова гра</h1>
 
-      <section class="card">
+      <section class="card lobby-card">
         <h2>Створити кімнату</h2>
         <label class="field">
           <span>Твоє ім'я</span>
@@ -42,8 +76,8 @@
 
         <fieldset class="choices">
           <legend>Режим</legend>
-          <label><input type="radio" name="mode" value="standard" checked><span>Стандартний<small>40 клітинок · довша гра</small></span></label>
-          <label><input type="radio" name="mode" value="quick"><span>Швидкий<small>32 клітинки · 30–45 хв</small></span></label>
+          <label><input type="radio" name="mode" value="standard" checked><span><i class="ch-icon">🏙️</i>Стандартний<small>40 клітинок · довша гра</small></span></label>
+          <label><input type="radio" name="mode" value="quick"><span><i class="ch-icon">⚡</i>Швидкий<small>32 клітинки · 30–45 хв</small></span></label>
         </fieldset>
 
         <fieldset class="choices">
@@ -53,16 +87,16 @@
 
         <fieldset class="choices">
           <legend>Час на хід</legend>
-          <label><input type="radio" name="timer" value="on" checked><span>З таймером<small>90 секунд</small></span></label>
-          <label><input type="radio" name="timer" value="off"><span>Без таймера<small>гра чекає</small></span></label>
+          <label><input type="radio" name="timer" value="on" checked><span><i class="ch-icon">⏱️</i>З таймером<small>90 секунд на хід</small></span></label>
+          <label><input type="radio" name="timer" value="off"><span><i class="ch-icon">☕</i>Без таймера<small>гра чекає</small></span></label>
         </fieldset>
 
         <button id="create-btn" class="button" type="button">Створити кімнату</button>
         <p id="create-error" class="error" role="alert"></p>
       </section>
 
-      <section class="card">
-        <h2>Є код від друга?</h2>
+      <section class="card lobby-card" id="join">
+        <h2>🔑 Є код від друга?</h2>
         <label class="field">
           <span>Код кімнати</span>
           <input id="join-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Наприклад, K7MX2Q">
@@ -140,7 +174,13 @@
           </div>
 
           <div class="card">
-            <h2>Гравці <span class="muted">· по черзі</span></h2>
+            <div class="card-head">
+              <h2>Гравці <span class="muted">· по черзі</span></h2>
+              <div class="board-tools">
+                <button id="view-btn" class="tool-btn" type="button" title="Пласке або об'ємне поле">🧊 3D</button>
+                <button id="sound-btn" class="tool-btn" type="button" title="Звук">🔊</button>
+              </div>
+            </div>
             <ol id="turn-order" class="players numbered"></ol>
             <p id="play-summary" class="hint small"></p>
             <button id="resign-btn" class="button ghost resign" type="button" hidden>🏳 Вийти з гри</button>
