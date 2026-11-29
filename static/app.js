@@ -535,7 +535,7 @@
       return btn;
     }
 
-    // Аукціон: ставки роблять усі, крім того, хто відмовився купувати
+    // Аукціон: бачать і роблять ставки всі гравці
     function renderAuction(room, game) {
       const a = game.auction;
       const cell = board.cells[a.pos - 1];
@@ -628,6 +628,7 @@
           (can ? " Купуєш?" : " Не вистачає грошей.");
         addAction("Купити за " + cell.price + CUR, "gold", "buy", !can);
         addAction("🔨 На аукціон", "secondary", "decline");
+        addAction("Не купую", "secondary", "skip");
       } else if (game.phase === "end") {
         note.textContent = "Хід зроблено. Можна передати хід.";
         addAction("Завершити хід ➜", "", "end_turn");
