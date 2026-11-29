@@ -136,6 +136,13 @@
         <div class="card">
           <p class="hint center">Код кімнати</p>
           <p class="code big">{{ room_code }}</p>
+          <p class="hint center invite-title">Запроси друзів одним дотиком:</p>
+          <div class="invite-row">
+            <a id="invite-tg" class="invite tg" target="_blank" rel="noopener">✈️ Telegram</a>
+            <a id="invite-wa" class="invite wa" target="_blank" rel="noopener">💬 WhatsApp</a>
+            <a id="invite-vb" class="invite vb">📞 Viber</a>
+          </div>
+          <button id="native-share" class="button secondary" type="button" hidden>📤 Інший спосіб…</button>
           <button id="share-btn" class="button gold" type="button">Копіювати посилання для друзів</button>
           <label class="field" style="margin:12px 0 0">
             <span>або надішли це посилання</span>
@@ -182,7 +189,10 @@
           <div id="result-card" class="card result" hidden>
             <h2 id="result-title"></h2>
             <ol id="result-list" class="players numbered"></ol>
-            <a class="button" href="/lobby">Нова гра</a>
+            <div id="result-summary" class="summary"></div>
+            <button id="rematch-btn" class="button gold" type="button">🔁 Зіграти ще раз</button>
+            <p id="rematch-error" class="error" role="alert"></p>
+            <a class="button ghost" href="/lobby">Нова кімната</a>
           </div>
 
           <div class="card">
