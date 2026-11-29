@@ -114,10 +114,16 @@
           <div id="board" class="board" aria-label="Ігрове поле">
             <div id="board-center" class="board-center">
               <p class="logo">BUSINESS<br>EMPIRE</p>
-              <div id="dice" class="dice-pair small" aria-label="Кубики"></div>
+              <div class="center-row">
+                <button id="deck-chance" class="deck chance" type="button" aria-label="Колода «Можливість»"></button>
+                <div id="dice" class="dice-pair small" aria-label="Кубики"></div>
+                <button id="deck-event" class="deck event" type="button" aria-label="Колода «Економічна подія»"></button>
+              </div>
               <p id="turn-info" class="turn-pill"></p>
               <p id="round-info" class="round-info"></p>
               <p id="licenses-info" class="licenses-info" hidden></p>
+              <div id="my-wallet" class="wallet" hidden></div>
+              <div id="my-cards" class="mini-cards" hidden></div>
             </div>
           </div>
           <div id="tap-hint" class="tap-hint" hidden>
