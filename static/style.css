@@ -271,7 +271,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .cell:active { transform: scale(0.92); }
 .cell .stripe {
   width: 100%;
-  height: 27%;
+  height: 22%;
   flex: none;
   font-size: clamp(6px, 1.6vw, 9px);
   line-height: 1;
@@ -280,28 +280,26 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   align-items: center;
   justify-content: center;
 }
-.cell .label {
-  font-size: clamp(8px, 2.5vw, 12px);
-  font-weight: 700;
-  line-height: 1.1;
-  margin-top: 1px;
-  white-space: nowrap;
+.cell .icon {
+  font-size: clamp(12px, 3.9vw, 20px);
+  line-height: 1;
+  margin: auto 0;
 }
+.cell .num { display: none; }
 .cell-start, .cell-check, .cell-forum, .cell-go_to_check { background: var(--paper-2); }
-.cell-start .label, .cell-go_to_check .label { color: var(--red); }
-.cell-check .label, .cell-forum .label { color: var(--wood); }
-.cell-chance .label { color: #6d28d9; }
-.cell-event .label { color: #b45309; }
-.cell-tax .label, .cell-fine .label { color: var(--red); }
-.cell-transport .label, .cell-utility .label { color: #334155; }
+.cell-tax, .cell-fine { background: #fdecec; }
+.cell-chance, .cell-event { background: #f4f0ff; }
 .cell.active-cell { box-shadow: inset 0 0 0 2px var(--gold); background: #fff7d6; }
 .cell .tokens {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 1px;
-  margin-top: auto;
-  padding-bottom: 2px;
+  pointer-events: none;
 }
 .token {
   width: clamp(7px, 2.3vw, 11px);
@@ -462,7 +460,8 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   }
   .side { position: sticky; top: 24px; }
   .play .action-bar { position: static; padding: 0; background: none; }
-  .cell .label { font-size: clamp(10px, 1.15vw, 16px); }
+  .cell .icon { font-size: clamp(16px, 1.9vw, 26px); margin: 4px 0 0; }
+  .cell .num { display: block; font-size: 11px; font-weight: 700; color: var(--ink-soft); line-height: 1; margin-top: 3px; }
   .cell .stripe { font-size: 11px; }
   .token { width: 14px; height: 14px; }
   .tap-hint { font-size: 0.95rem; }
