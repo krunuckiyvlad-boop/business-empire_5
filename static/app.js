@@ -1783,15 +1783,32 @@
     }
 
     // Вхід або повернення. Викликається при кожному (пере)підключенні.
+    // Якщо сервер просто не відповів (прокидається, перезапуск) — пробуємо ще,
+    // а не викидаємо гравця з кімнати. Ключ видаляємо лише коли сервер прямо відмовив.
+    let entering = false;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     async function enter() {
-      const session = store.get(sessionKey(roomCode));
-      if (session && session.token) {
-        const resp = await ask("resume", { code: roomCode, token: session.token });
-        if (resp.ok) { me = resp.player_id; render(resp.room); return; }
-        store.del(sessionKey(roomCode));
+      if (entering) return;
+      entering = true;
+      try {
+        const session = store.get(sessionKey(roomCode));
+        if (session && session.token) {
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const resp = await ask("resume", { code: roomCode, token: session.token });
+            if (resp.ok) { me = resp.player_id; render(resp.room); return; }
+            if (!/не відповідає/i.test(resp.error || "")) break;   // сервер прямо відмовив
+            setStatus("Повертаю тебе в гру…", "offline");
+            await sleep(3000);
+            if (!socket.connected) return;   // після підключення enter() запуститься знову
+          }
+          if (me && !socket.connected) return;
+          store.del(sessionKey(roomCode));
+        }
+        me = null;
+        showJoin();
+      } finally {
+        entering = false;
       }
-      me = null;
-      showJoin();
     }
 
     socket.on("connect", enter);
