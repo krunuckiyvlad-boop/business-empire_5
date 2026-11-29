@@ -110,15 +110,14 @@
   };
   // ---------- Теми оформлення ----------
   const THEMES = [
-    ["table", "🪵 Ігровий стіл", "#6e4425"],
+    ["classic", "🟩 Класична", "#0f5a36"],
     ["city", "🌃 Нічне місто", "#111a45"],
-    ["casino", "🎰 Казино", "#062b1c"],
   ];
-  const OLD_THEMES = { classic: "table", night: "city", sea: "casino" };
-  function currentTheme() { const t = store.get("be-theme") || "table"; return OLD_THEMES[t] || t; }
+  const OLD_THEMES = { table: "classic", casino: "classic", sea: "classic", night: "city" };
+  function currentTheme() { const t = store.get("be-theme") || "classic"; return OLD_THEMES[t] || t; }
   function applyTheme(name) {
     const theme = THEMES.find((t) => t[0] === name) || THEMES[0];
-    if (theme[0] === "table") delete document.documentElement.dataset.theme;
+    if (theme[0] === "classic") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme[0];
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme[2]);
