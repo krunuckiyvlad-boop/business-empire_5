@@ -291,7 +291,6 @@
         dot.className = "token" + (id === current ? " current" : "");
         dot.style.background = p.color;
         dot.title = p.name;
-        dot.textContent = p.name.trim().charAt(0).toUpperCase();
         cellEl.appendChild(dot);
       });
     }
