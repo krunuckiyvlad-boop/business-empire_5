@@ -686,6 +686,57 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .trade-sum .side-title { font-weight: 700; margin-top: 6px; }
 .trade-wait { text-align: center; font-weight: 700; color: var(--ink-soft); }
 
+/* ---------- Картки, борги, банкрутство ---------- */
+.card-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.game-card {
+  width: min(86vw, 320px);
+  min-height: 190px;
+  padding: 18px 18px 14px;
+  border-radius: 16px;
+  background: var(--paper);
+  border: 6px solid var(--gold);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  animation: card-flip 0.45s ease-out;
+}
+.game-card.event { border-color: #7c3aed; }
+.game-card-title { margin: 0; font-weight: 800; font-size: 1.15rem; }
+.game-card-text { margin: 0; font-size: 1.1rem; font-weight: 500; color: var(--ink); }
+.game-card-who { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
+@keyframes card-flip {
+  from { transform: rotateY(90deg) scale(0.8); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.debt-box {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fff1f1;
+  color: var(--red-dark);
+  border: 2px solid var(--red);
+  font-weight: 700;
+  text-align: center;
+}
+.players li.is-out { opacity: 0.5; }
+.players li.is-out .name { text-decoration: line-through; }
+.tag.bad { background: #fdecec; color: var(--red-dark); }
+.tag.good { background: #e7f6ec; color: var(--ok); }
+.button.resign { margin-top: 8px; min-height: 44px; padding: 8px 12px; font-size: 0.95rem; }
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
