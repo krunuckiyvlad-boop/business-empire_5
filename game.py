@@ -1,8 +1,8 @@
 """BUSINESS EMPIRE — правила гри.
 
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
-Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4). Далі
-сюди додаються кубики, оренда, розширення, картки, аукціони, обмін і
+Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
+хід гравця (етап 5). Далі сюди додаються розширення, картки, аукціони, обмін і
 банкрутство. У грі немає будинків і готелів — лише розширення,
 Corporation і ліцензії.
 """
@@ -240,12 +240,25 @@ MAX_ROOMS = 500
 
 LOBBY = "lobby"
 PLAYING = "playing"
+FINISHED = "finished"
+
+# Фази ходу
+PH_ROLL = "roll"    # треба кинути кубики (або заплатити за вихід з перевірки)
+PH_BUY = "buy"      # стоїть на вільній клітинці: купити чи ні
+PH_END = "end"      # усе зроблено, можна завершити хід
+
+CHECK_EXIT_FEE = 50
+CHECK_MAX_ATTEMPTS = 3
 
 _rng = secrets.SystemRandom()
 
 
 class LobbyError(Exception):
     """Помилка, текст якої можна показати гравцеві."""
+
+
+class GameError(LobbyError):
+    """Недозволена дія під час партії."""
 
 
 def clean_name(name):
@@ -315,6 +328,16 @@ class Room:
     position: dict = field(default_factory=dict)   # id гравця -> номер клітинки 1…N
     turn_index: int = 0                            # чий хід: індекс у turn_order
     round: int = 1
+    owner: dict = field(default_factory=dict)      # номер клітинки -> id власника
+    phase: str = PH_ROLL
+    dice: list = field(default_factory=list)       # останній кидок [d1, d2]
+    doubles_in_row: int = 0
+    extra_roll: bool = False                       # після дубля можна кинути ще раз
+    in_check: dict = field(default_factory=dict)   # id гравця -> використані спроби
+    pending: int = 0                               # клітинка, яку можна купити
+    log: list = field(default_factory=list)        # останні події для екрана
+    deadline: float = 0.0                          # коли закінчиться час на хід
+    result: dict = field(default_factory=dict)     # підсумок гри
 
     def setup_game(self):
         """Стартові гроші з надбавкою за чергу й усі фішки на «Старті»."""
@@ -325,6 +348,234 @@ class Room:
             self.position[pid] = 1
         self.turn_index = 0
         self.round = 1
+        self.phase = PH_ROLL
+        self._say("Гра почалася! Перший ходить " + self._name(self.turn_order[0]) + ".")
+        self._touch()
+
+    # ---------- службове ----------
+
+    def _name(self, pid):
+        p = self.find_player(pid)
+        return p.name if p else "?"
+
+    def _say(self, text):
+        self.log.append(text)
+        del self.log[:-12]
+
+    def _touch(self):
+        """Новий відлік часу на хід (лише в режимі «З таймером»)."""
+        self.deadline = time.time() + TURN_SECONDS if self.timer else 0.0
+
+    def current_id(self):
+        return self.turn_order[self.turn_index] if self.turn_order else None
+
+    def _cells(self):
+        return BOARDS[self.mode]
+
+    def _cell(self, pos):
+        return BOARDS[self.mode][pos - 1]
+
+    def _check_pos(self):
+        return next(i + 1 for i, c in enumerate(self._cells()) if c["type"] == CHECK)
+
+    def _require_turn(self, pid, phase=None):
+        if self.status != PLAYING:
+            raise GameError("Гра зараз не йде")
+        if pid != self.current_id():
+            raise GameError("Зараз не твій хід")
+        if phase and self.phase != phase:
+            raise GameError("Ця дія зараз недоступна")
+
+    def _after_resolution(self):
+        self.phase = PH_ROLL if self.extra_roll else PH_END
+        self._touch()
+
+    # ---------- рух і клітинки ----------
+
+    def _move(self, pid, steps):
+        size = len(self._cells())
+        old = self.position[pid]
+        new = (old - 1 + steps) % size + 1
+        if old + steps > size:
+            bonus = MODES[self.mode]["pass_start"]
+            self.money[pid] += bonus
+            self._say(f"{self._name(pid)} проходить Старт: +{bonus} $")
+        self.position[pid] = new
+
+    def _send_to_check(self, pid):
+        self.position[pid] = self._check_pos()
+        self.in_check[pid] = 0
+        self.doubles_in_row = 0
+        self.extra_roll = False
+
+    def _count_owned(self, owner_id, cell_type):
+        return sum(1 for pos, o in self.owner.items()
+                   if o == owner_id and self._cell(pos)["type"] == cell_type)
+
+    def rent_for(self, pos, dice_total):
+        cell = self._cell(pos)
+        owner_id = self.owner.get(pos)
+        if owner_id is None:
+            return 0
+        if cell["type"] == BUSINESS:
+            rent = cell["rents"][0]
+            group = [i + 1 for i, c in enumerate(self._cells()) if c.get("group") == cell["group"]]
+            if all(self.owner.get(g) == owner_id for g in group):
+                rent *= 2  # повна група без розширень
+            return rent
+        if cell["type"] == TRANSPORT:
+            return TRANSPORT_RENT[self.mode][self._count_owned(owner_id, TRANSPORT) - 1]
+        if cell["type"] == UTILITY:
+            return dice_total * UTILITY_MULT[self.mode][self._count_owned(owner_id, UTILITY) - 1]
+        return 0
+
+    def _land(self, pid, dice_total):
+        pos = self.position[pid]
+        cell = self._cell(pos)
+        name = self._name(pid)
+        icon = ICONS.get(cell["name"], "")
+        place = f"{icon} {cell['name']}".strip()
+        t = cell["type"]
+
+        if t in (BUSINESS, TRANSPORT, UTILITY):
+            owner_id = self.owner.get(pos)
+            if owner_id is None:
+                self.pending = pos
+                self.phase = PH_BUY
+                self._touch()
+                self._say(f"{name} стає на {place}. Вільна, ціна {cell['price']} $.")
+                return
+            if owner_id == pid:
+                self._say(f"{name} стає на свою клітинку {place}.")
+            else:
+                rent = self.rent_for(pos, dice_total)
+                self.money[pid] -= rent
+                self.money[owner_id] += rent
+                self._say(f"{name} стає на {place} і платить {self._name(owner_id)} оренду {rent} $.")
+        elif t in (TAX, FINE):
+            self.money[pid] -= cell["amount"]
+            self._say(f"{name} стає на {place} і платить банку {cell['amount']} $.")
+        elif t == GO_TO_CHECK:
+            self._send_to_check(pid)
+            self._say(f"{name} стає на {place} і йде на податкову перевірку.")
+        elif t in (CHANCE, EVENT):
+            self._say(f"{name} стає на {place}. Картки з'являться на наступних етапах.")
+        else:
+            self._say(f"{name} стає на {place}.")
+        self._after_resolution()
+
+    # ---------- дії гравця ----------
+
+    def roll(self, pid, dice=None):
+        self._require_turn(pid, PH_ROLL)
+        d1, d2 = dice if dice else (_rng.randint(1, 6), _rng.randint(1, 6))
+        self.dice = [d1, d2]
+        total, double = d1 + d2, d1 == d2
+        name = self._name(pid)
+
+        if pid in self.in_check:
+            attempts = self.in_check[pid] + 1
+            self.extra_roll = False
+            if double:
+                del self.in_check[pid]
+                self._say(f"{name} кидає {d1}+{d2} — дубль! Виходить з перевірки.")
+            elif attempts < CHECK_MAX_ATTEMPTS:
+                self.in_check[pid] = attempts
+                self._say(f"{name} кидає {d1}+{d2} — не дубль (спроба {attempts} з {CHECK_MAX_ATTEMPTS}).")
+                self.phase = PH_END
+                self._touch()
+                return
+            else:
+                del self.in_check[pid]
+                self.money[pid] -= CHECK_EXIT_FEE
+                self._say(f"{name} кидає {d1}+{d2} — третя спроба невдала, платить {CHECK_EXIT_FEE} $ і йде далі.")
+            self._move(pid, total)
+            self._land(pid, total)
+            return
+
+        self.doubles_in_row = self.doubles_in_row + 1 if double else 0
+        if self.doubles_in_row >= 3:
+            self._send_to_check(pid)
+            self._say(f"{name} кидає {d1}+{d2} — третій дубль поспіль! Відправляється на перевірку.")
+            self.phase = PH_END
+            self._touch()
+            return
+        self.extra_roll = double
+        self._say(f"{name} кидає {d1}+{d2} = {total}" + (" — дубль!" if double else "."))
+        self._move(pid, total)
+        self._land(pid, total)
+
+    def pay_check(self, pid):
+        self._require_turn(pid, PH_ROLL)
+        if pid not in self.in_check:
+            raise GameError("Ти не на перевірці")
+        del self.in_check[pid]
+        self.money[pid] -= CHECK_EXIT_FEE
+        self._say(f"{self._name(pid)} платить {CHECK_EXIT_FEE} $ і виходить з перевірки.")
+        self._touch()
+
+    def buy(self, pid):
+        self._require_turn(pid, PH_BUY)
+        cell = self._cell(self.pending)
+        if self.money[pid] < cell["price"]:
+            raise GameError("Не вистачає грошей на купівлю")
+        self.money[pid] -= cell["price"]
+        self.owner[self.pending] = pid
+        self._say(f"{self._name(pid)} купує {ICONS.get(cell['name'], '')} {cell['name']} за {cell['price']} $.")
+        self.pending = 0
+        self._after_resolution()
+
+    def decline(self, pid, reason="не купує"):
+        self._require_turn(pid, PH_BUY)
+        cell = self._cell(self.pending)
+        self._say(f"{self._name(pid)} {reason} {cell['name']} — клітинка лишається в банку.")
+        self.pending = 0
+        self._after_resolution()
+
+    def end_turn(self, pid):
+        self._require_turn(pid, PH_END)
+        self._next_turn()
+
+    def _next_turn(self):
+        self.doubles_in_row = 0
+        self.extra_roll = False
+        self.pending = 0
+        self.turn_index = (self.turn_index + 1) % len(self.turn_order)
+        if self.turn_index == 0:
+            self.round += 1
+            if self.round > round_limit(self.mode, len(self.turn_order)):
+                self._finish()
+                return
+        self.phase = PH_ROLL
+        self._touch()
+
+    def timeout(self):
+        """Час на хід вийшов: хід переходить до наступного гравця."""
+        pid = self.current_id()
+        if self.phase == PH_BUY:
+            cell = self._cell(self.pending)
+            self._say(f"Час вийшов: {cell['name']} лишається в банку.")
+        self._say(f"Час {self._name(pid)} вийшов, хід переходить далі.")
+        self._next_turn()
+
+    # ---------- кінець гри ----------
+
+    def capital(self, pid):
+        return self.money[pid] + sum(self._cell(pos)["price"] for pos, o in self.owner.items() if o == pid)
+
+    def _finish(self):
+        self.status = FINISHED
+        self.round = round_limit(self.mode, len(self.turn_order))
+        self.deadline = 0.0
+        ranking = sorted(
+            ({"id": pid, "capital": self.capital(pid), "money": self.money[pid]} for pid in self.turn_order),
+            key=lambda r: (r["capital"], r["money"]), reverse=True,
+        )
+        best = (ranking[0]["capital"], ranking[0]["money"])
+        winners = [r["id"] for r in ranking if (r["capital"], r["money"]) == best]
+        self.result = {"ranking": ranking, "winners": winners}
+        names = ", ".join(self._name(w) for w in winners)
+        self._say(("Нічия: " if len(winners) > 1 else "Переможець: ") + names + "!")
 
     def find_player(self, player_id):
         return next((p for p in self.players if p.id == player_id), None)
@@ -345,7 +596,7 @@ class Room:
             "min_players": MIN_PLAYERS,
             "max_players": MAX_PLAYERS,
             "round_limit": round_limit(self.mode, n) if MIN_PLAYERS <= n <= MAX_PLAYERS else None,
-            "game": self._game_public() if self.status == PLAYING else None,
+            "game": self._game_public() if self.status in (PLAYING, FINISHED) else None,
         }
 
     def _game_public(self):
@@ -353,8 +604,19 @@ class Room:
             "money": dict(self.money),
             "bonus": dict(self.bonus),
             "position": dict(self.position),
-            "current": self.turn_order[self.turn_index] if self.turn_order else None,
+            "owner": {str(pos): pid for pos, pid in self.owner.items()},
+            "current": self.current_id(),
             "round": self.round,
+            "phase": self.phase,
+            "dice": list(self.dice),
+            "extra_roll": self.extra_roll,
+            "in_check": dict(self.in_check),
+            "pending": self.pending or None,
+            "log": list(self.log),
+            "seconds_left": max(0, round(self.deadline - time.time())) if self.deadline else None,
+            "check_fee": CHECK_EXIT_FEE,
+            "check_attempts": CHECK_MAX_ATTEMPTS,
+            "result": self.result or None,
         }
 
 
@@ -451,6 +713,27 @@ class RoomManager:
                 return None
             player.connected = value
             return room
+
+    def act(self, code, player_id, action):
+        """Дія гравця під час партії: roll, pay_check, buy, decline, end_turn."""
+        actions = {"roll", "pay_check", "buy", "decline", "end_turn"}
+        if action not in actions:
+            raise GameError("Невідома дія")
+        with self._lock:
+            room = self._get(code)
+            getattr(room, action)(player_id)
+            return room
+
+    def tick(self, now=None):
+        """Перевіряє таймери. Повертає кімнати, де хід перейшов через час."""
+        now = now or time.time()
+        changed = []
+        with self._lock:
+            for room in self._rooms.values():
+                if room.status == PLAYING and room.deadline and room.deadline <= now:
+                    room.timeout()
+                    changed.append(room)
+        return changed
 
     def leave(self, code, player_id):
         """Вихід із лобі. Повертає кімнату або None, якщо вона спорожніла й видалена."""
