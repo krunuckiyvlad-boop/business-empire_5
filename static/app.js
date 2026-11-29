@@ -373,19 +373,12 @@
           list.appendChild(li);
           return;
         }
-        const held = (game.held || {})[id] || {};
-        const extraTags = [];
-        if (held.c_pass) extraTags.push(["🎫 пропуск", "tag good"]);
-        if (held.c_discount) extraTags.push(["🏷 −50%", "tag good"]);
-        if ((game.rent_mod || {})[id] > 1) extraTags.push(["📈 оренда +25%", "tag good"]);
-        if ((game.rent_mod || {})[id] < 1) extraTags.push(["📉 оренда −25%", "tag bad"]);
-        if ((game.debts || {})[id]) extraTags.push(["💸 борг", "tag bad"]);
-        extraTags.forEach(([text, cls]) => {
+        if ((game.debts || {})[id]) {
           const t = document.createElement("span");
-          t.className = cls;
-          t.textContent = text;
+          t.className = "tag bad";
+          t.textContent = "💸 борг";
           li.appendChild(t);
-        });
+        }
         if (game.in_check && game.in_check[id] !== undefined) {
           const t = document.createElement("span");
           t.className = "tag";
@@ -401,9 +394,12 @@
         }
         const money = document.createElement("span");
         const value = game.money[id] ?? room.start_capital;
-        money.className = "money" + (value < 0 ? " negative" : "");
+        money.className = "money bill" + (value < 0 ? " negative" : "");
         money.textContent = value + CUR;
         li.appendChild(money);
+        moneyDelta(li, id, value);
+        const cards = activeCards(game, id);
+        if (cards.length) li.appendChild(miniCards(cards));
         if (id === game.current && room.status !== "finished") li.classList.add("is-turn");
         list.appendChild(li);
       });
@@ -421,6 +417,8 @@
       renderResult(room, game);
       renderMyProps(room, game, myTurn);
       show($("resign-btn"), room.status === "playing" && !(game.out || []).includes(me));
+      renderWallet(room, game);
+      renderDecks(room, game);
       showCard(room, game);
       const lic = $("licenses-info");
       show(lic, !!game.licenses && room.status === "playing");
@@ -515,6 +513,125 @@
         if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
       }
       wasMyTurn = myTurn;
+    }
+
+    // ---------- Гроші й активні картки ----------
+    const shownMoney = {};      // яку суму вже показували, щоб побачити зміну
+
+    function deltaEl(diff) {
+      const d = document.createElement("span");
+      d.className = "delta " + (diff > 0 ? "plus" : "minus");
+      d.textContent = (diff > 0 ? "+" : "−") + Math.abs(diff) + CUR;
+      return d;
+    }
+
+    function moneyDelta(el, id, value) {
+      const prev = shownMoney[id];
+      shownMoney[id] = value;
+      if (prev === undefined || prev === value) return;
+      el.appendChild(deltaEl(value - prev));
+    }
+
+    // Картки, які зараз діють або лежать у гравця
+    function activeCards(game, id) {
+      const held = (game.held || {})[id] || {};
+      const mod = (game.rent_mod || {})[id];
+      const out = [];
+      for (let i = 0; i < (held.c_pass || 0); i++) out.push(["🎫", "Пропуск перевірки", "chance"]);
+      for (let i = 0; i < (held.c_discount || 0); i++) out.push(["🏷", "Знижка 50%", "chance"]);
+      if (mod > 1) out.push(["📈", "Оренда +25%", "event"]);
+      if (mod < 1) out.push(["📉", "Оренда −25%", "event bad"]);
+      return out;
+    }
+
+    function miniCards(cards) {
+      const box = document.createElement("span");
+      box.className = "mini-cards";
+      cards.forEach(([icon, text, cls]) => {
+        const c = document.createElement("span");
+        c.className = "mini-card " + cls;
+        c.title = text;
+        const i = document.createElement("span");
+        i.className = "mc-icon";
+        i.textContent = icon;
+        const t = document.createElement("span");
+        t.textContent = text;
+        c.append(i, t);
+        box.appendChild(c);
+      });
+      return box;
+    }
+
+    let walletShown;
+    function renderWallet(room, game) {
+      const wallet = $("my-wallet");
+      const mine = room.turn_order.includes(me) && !(game.out || []).includes(me) && game.money[me] !== undefined;
+      show(wallet, mine);
+      const cardsBox = $("my-cards");
+      cardsBox.textContent = "";
+      if (!mine) { show(cardsBox, false); return; }
+      const value = game.money[me];
+      wallet.className = "wallet" + (value < 0 ? " negative" : "");
+      wallet.textContent = "";
+      const coin = document.createElement("span");
+      coin.className = "coin";
+      coin.textContent = "$";
+      wallet.append(coin, document.createTextNode(value + CUR));
+      if (walletShown !== undefined && walletShown !== value) wallet.appendChild(deltaEl(value - walletShown));
+      walletShown = value;
+      const cards = activeCards(game, me);
+      show(cardsBox, cards.length > 0);
+      if (cards.length) cardsBox.append(...miniCards(cards).children);
+    }
+
+    // ---------- Колоди на полі ----------
+    const lastByDeck = {};      // остання відкрита картка кожної колоди
+    let deckSeen = 0;
+
+    function renderDecks(room, game) {
+      const c = game.last_card;
+      let fresh = null;
+      if (c && c.n !== deckSeen) {
+        lastByDeck[c.deck] = c;
+        if (deckSeen) fresh = c.deck;      // після перезавантаження без анімації
+        deckSeen = c.n;
+      }
+      [["chance", "🍀", "Можливість"], ["event", "📰", "Економічна подія"]].forEach(([deck, icon, title]) => {
+        const el = $("deck-" + deck);
+        const last = lastByDeck[deck];
+        el.textContent = "";
+        const i = document.createElement("span");
+        i.className = "d-icon";
+        i.textContent = icon;
+        const t = document.createElement("span");
+        t.className = "d-title";
+        t.textContent = title;
+        el.append(i, t);
+        el.classList.toggle("open", !!last);
+        if (last) {
+          const txt = document.createElement("span");
+          txt.className = "d-text";
+          txt.textContent = last.text;
+          el.appendChild(txt);
+        }
+        if (fresh === deck) {
+          el.classList.remove("flip");
+          void el.offsetWidth;            // перезапуск анімації
+          el.classList.add("flip");
+        }
+      });
+    }
+
+    function openDeck(deck) {
+      const last = lastByDeck[deck];
+      const room = latestRoom;
+      $("card-pop-title").textContent = deck === "chance" ? "🍀 Можливість" : "📰 Економічна подія";
+      $("card-pop-text").textContent = last ? last.text : "Карток ще не тягнули. Стань на клітинку " +
+        (deck === "chance" ? "🍀" : "📰") + ", щоб узяти картку.";
+      const who = last && room && room.players.find((p) => p.id === last.pid);
+      $("card-pop-who").textContent = who ? "Остання картка: " + (who.id === me ? "твоя" : who.name) : "";
+      document.querySelector("#card-pop .game-card").classList.toggle("event", deck === "event");
+      show($("card-pop"), true);
     }
 
     // ---------- Картка, яку витягнули ----------
@@ -1291,6 +1408,8 @@
     $("cell-sheet").addEventListener("click", (e) => { if (e.target.id === "cell-sheet") closeCell(); });
     $("trade-sheet").addEventListener("click", (e) => { if (e.target.id === "trade-sheet") closeTrade(); });
     $("card-pop").addEventListener("click", () => show($("card-pop"), false));
+    $("deck-chance").addEventListener("click", () => openDeck("chance"));
+    $("deck-event").addEventListener("click", () => openDeck("event"));
     $("resign-btn").addEventListener("click", () => {
       if (window.confirm("Вийти з гри? Ти станеш банкрутом, а твої фірми повернуться в банк.")) doAction("resign");
     });
