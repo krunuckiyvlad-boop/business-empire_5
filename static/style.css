@@ -46,7 +46,7 @@ body::before {
   position: relative;
   max-width: 480px;
   margin: 0 auto;
-  padding: 20px 14px 110px;
+  padding: 20px 14px 170px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -406,7 +406,9 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   bottom: 0;
   z-index: 5;
   padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, rgba(5, 30, 18, 0.85) 30%);
+  background: rgba(6, 40, 24, 0.97);
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .action-inner { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 .action-note { margin: 0; text-align: center; color: #e7f3ec; font-size: 0.9rem; }
@@ -460,6 +462,52 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+/* ---------- Хід: кубики, кнопки, журнал, власники ---------- */
+.dice-pair.small { margin: 0; gap: 10px; }
+.dice-pair.small .die {
+  width: clamp(30px, 9vw, 46px);
+  height: clamp(30px, 9vw, 46px);
+  padding: clamp(4px, 1.2vw, 7px);
+  border-radius: 8px;
+}
+.dice-pair.small .die:first-child { transform: rotate(-8deg); }
+.dice-pair.small .die:last-child { transform: rotate(6deg); }
+.dice-pair.small .pip { width: clamp(5px, 1.6vw, 8px); height: clamp(5px, 1.6vw, 8px); }
+.die.rolling { animation: roll 0.55s ease-out; }
+@keyframes roll {
+  0% { transform: rotate(-200deg) scale(0.6); opacity: 0.3; }
+  70% { transform: rotate(15deg) scale(1.1); opacity: 1; }
+  100% { transform: rotate(0) scale(1); }
+}
+
+.actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px; }
+.actions .button { min-height: 56px; }
+.button.waiting:disabled { opacity: 1; background: #1d4a33; color: #cfe6d8; box-shadow: none; border: 1px dashed rgba(255, 255, 255, 0.3); }
+.action-error { margin: 0; text-align: center; color: #ffd0d0; font-weight: 700; min-height: 0; }
+.action-error:empty { display: none; }
+.round-info.urgent { color: #ffd166; font-weight: 700; }
+
+.game-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+.game-log li { padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--paper-line); color: var(--ink-soft); }
+.game-log li.latest { color: var(--ink); font-weight: 500; border-color: var(--gold); background: #fffaf0; }
+
+.money.negative { color: var(--red); }
+
+/* Кутик кольору власника на клітинці */
+.cell.owned::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-style: solid;
+  border-width: 0 clamp(9px, 3vw, 16px) clamp(9px, 3vw, 16px) 0;
+  border-color: transparent var(--owner) transparent transparent;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.5));
+}
+
+.result { border: 3px solid var(--gold); }
+.result h2 { font-size: 1.35rem; }
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
@@ -475,7 +523,8 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
     gap: 28px;
   }
   .side { position: sticky; top: 24px; }
-  .play .action-bar { position: static; padding: 0; background: none; }
+  .play .action-bar { position: static; padding: 0; background: none; box-shadow: none; border: 0; order: -1; }
+  .play .action-note { color: #fff; font-size: 1rem; }
   .cell .icon { font-size: clamp(16px, 1.9vw, 26px); margin: 4px 0 0; }
   .cell .num { display: block; font-size: 11px; font-weight: 700; color: var(--ink-soft); line-height: 1; margin-top: 3px; }
   .cell .stripe { font-size: 11px; }
