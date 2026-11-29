@@ -305,24 +305,39 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .cell.active-cell { box-shadow: inset 0 0 0 2px var(--gold); background: #fff7d6; }
 .cell .tokens {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 1px;
+  inset: auto 0 0 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 1px;
+  align-content: flex-end;
+  gap: 0;
+  padding-bottom: 1px;
   pointer-events: none;
 }
+/* Фішка: кругла, з білою обвідкою, відблиском і тінню */
 .token {
-  width: clamp(7px, 2.3vw, 11px);
-  height: clamp(7px, 2.3vw, 11px);
+  display: grid;
+  place-items: center;
+  width: clamp(13px, 4.3vw, 18px);
+  height: clamp(13px, 4.3vw, 18px);
   border-radius: 50%;
-  background-image: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.8) 0 18%, transparent 42%);
-  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.45);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 0;            /* на телефоні літеру не видно — фішка замала */
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
 }
-.token.current { animation: bounce 1.2s ease-in-out infinite; }
-@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.token.current {
+  animation: pulse 1.1s ease-in-out infinite;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--gold);
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
 
 .board-center {
   display: flex;
@@ -528,7 +543,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .cell .icon { font-size: clamp(16px, 1.9vw, 26px); margin: 4px 0 0; }
   .cell .num { display: block; font-size: 11px; font-weight: 700; color: var(--ink-soft); line-height: 1; margin-top: 3px; }
   .cell .stripe { font-size: 11px; }
-  .token { width: 14px; height: 14px; }
+  .token { width: 28px; height: 28px; font-size: 14px; border-width: 2px; }
   .tap-hint { font-size: 0.95rem; }
   .sheet { align-items: center; justify-content: flex-end; padding-right: 40px; }
   .sheet-body { border-radius: 18px; max-width: 440px; max-height: 85vh; }
