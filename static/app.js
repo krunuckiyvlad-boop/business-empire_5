@@ -271,7 +271,9 @@
       });
     }
 
-    function placeTokens(room) {
+    function placeTokens(room, positions, moving) {
+      positions = positions || (room.game ? room.game.position : {});
+      moving = moving || [];
       document.querySelectorAll("#board .tokens").forEach((t) => { t.textContent = ""; });
       // Власники клітинок: кутик кольору власника
       const owners = (room.game && room.game.owner) || {};
@@ -284,11 +286,11 @@
       const current = room.game && room.game.current;
       room.turn_order.forEach((id) => {
         const p = room.players.find((x) => x.id === id);
-        const pos = room.game ? room.game.position[id] : 1;
+        const pos = positions[id] || 1;
         const cellEl = document.querySelector('#board .cell[data-pos="' + pos + '"] .tokens');
         if (!p || !cellEl) return;
         const dot = document.createElement("span");
-        dot.className = "token" + (id === current ? " current" : "");
+        dot.className = "token" + (id === current ? " current" : "") + (moving.includes(id) ? " moving" : "");
         dot.style.background = p.color;
         dot.title = p.name;
         cellEl.appendChild(dot);
@@ -305,7 +307,7 @@
         return;
       }
       room = latestRoom;  // за час завантаження міг прийти новіший стан
-      placeTokens(room);
+      animateMoves(room);
 
       const game = room.game || { money: {}, bonus: {}, current: null, round: 1, position: {} };
       const current = room.players.find((p) => p.id === game.current);
@@ -331,6 +333,7 @@
       }
 
       renderDice(game);
+      announce(room, game, myTurn);
       renderActions(room, game, current, myTurn);
       startCountdown(game);
 
@@ -375,6 +378,91 @@
       renderResult(room, game);
       $("play-summary").textContent = summary(room);
       if (!$("cell-sheet").hidden) openCell(Number($("cell-sheet").dataset.pos));
+    }
+
+    // ---------- Рух фішок клітинка за клітинкою ----------
+    const shownPos = {};        // де фішки показані на екрані зараз
+    let shownInCheck = {};
+    let animTimer = null;
+    const STEP_MS = 160;
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function animateMoves(room) {
+      const game = room.game;
+      if (!game) { placeTokens(room); return; }
+      if (animTimer) { clearInterval(animTimer); animTimer = null; }
+      const size = board.size;
+      const paths = {};
+      let maxSteps = 0;
+      Object.keys(game.position).forEach((id) => {
+        const from = shownPos[id];
+        const to = game.position[id];
+        const steps = from ? (to - from + size) % size : 0;
+        // Відправлений на перевірку — переноситься одразу, без ходьби
+        const sentToCheck = game.in_check && game.in_check[id] !== undefined && shownInCheck[id] === undefined;
+        if (!from || !steps || steps > 12 || sentToCheck || reduceMotion) {
+          shownPos[id] = to;
+          return;
+        }
+        paths[id] = { from, steps };
+        maxSteps = Math.max(maxSteps, steps);
+      });
+      shownInCheck = Object.assign({}, game.in_check || {});
+      if (!maxSteps) { placeTokens(room, shownPos); return; }
+
+      let k = 0;
+      const movingIds = Object.keys(paths);
+      placeTokens(room, shownPos, movingIds);
+      animTimer = setInterval(() => {
+        k += 1;
+        movingIds.forEach((id) => {
+          const p = paths[id];
+          if (k <= p.steps) shownPos[id] = (p.from - 1 + k) % size + 1;
+        });
+        const done = k >= maxSteps;
+        placeTokens(latestRoom, shownPos, done ? [] : movingIds);
+        if (done) { clearInterval(animTimer); animTimer = null; }
+      }, STEP_MS);
+    }
+
+    // ---------- Спливаючі повідомлення ----------
+    let seenLog = null;       // скільки рядків журналу вже показано
+    let lastLogLine = "";
+    let wasMyTurn = false;
+
+    function toast(text, kind) {
+      const box = $("toasts");
+      const el = document.createElement("div");
+      el.className = "toast " + (kind || "");
+      el.textContent = text;
+      box.appendChild(el);
+      while (box.children.length > 3) box.firstChild.remove();
+      setTimeout(() => el.classList.add("hide"), kind === "big" ? 2200 : 2800);
+      setTimeout(() => el.remove(), kind === "big" ? 2600 : 3200);
+    }
+
+    function announce(room, game, myTurn) {
+      const log = game.log || [];
+      const last = log[log.length - 1] || "";
+      if (seenLog === null) {
+        // Перший показ сторінки: старі події не показуємо
+        seenLog = log.length;
+        lastLogLine = last;
+      } else if (last !== lastLogLine) {
+        // Нові рядки = ті, що після останнього показаного
+        const idx = log.lastIndexOf(lastLogLine);
+        const fresh = idx >= 0 ? log.slice(idx + 1) : log.slice(-2);
+        fresh.slice(-3).forEach((line) => {
+          const myName = (room.players.find((p) => p.id === me) || {}).name;
+          toast(line, myName && line.startsWith(myName) ? "mine" : "");
+        });
+        lastLogLine = last;
+      }
+      if (myTurn && !wasMyTurn && room.status === "playing") {
+        toast("🎲 Твій хід!", "big");
+        if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
+      }
+      wasMyTurn = myTurn;
     }
 
     // ---------- Кубики ----------
