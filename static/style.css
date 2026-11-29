@@ -22,9 +22,8 @@
 }
 
 /* ---------- Теми оформлення ----------
-   table (за замовчуванням) — дерев'яний ігровий стіл під лампою
-   city — нічне місто
-   casino — розкішне казино */
+   класична (за замовчуванням) — зелене сукно
+   city — нічне місто */
 :root[data-theme="city"] {
   --felt: #1e2a5c;
   --felt-light: #34479a;
@@ -32,14 +31,6 @@
   --wood: #2a2f4a;
   --wood-dark: #11142a;
   --bar: rgba(9, 11, 34, 0.97);
-}
-:root[data-theme="casino"] {
-  --felt: #0c4a2c;
-  --felt-light: #157a47;
-  --felt-dark: #04261a;
-  --wood: #3a1d12;
-  --wood-dark: #1c0c06;
-  --bar: rgba(4, 30, 18, 0.97);
 }
 
 * { box-sizing: border-box; }
@@ -134,7 +125,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 
 /* Вибір теми */
 .theme-pick h2 { margin-bottom: 8px; }
-.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.swatches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .swatch {
   display: flex;
   flex-direction: column;
@@ -159,9 +150,8 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
 }
 .swatch.on { border-color: var(--red); background: #fff1f1; }
-.swatch[data-theme="table"] { --sw-felt: #1c7a4c; --sw-light: #ffe7a8; --sw-wood: #8a5a32; }
+.swatch[data-theme="classic"] { --sw-felt: #0f5a36; --sw-light: #1c7a4c; --sw-wood: #6b4423; }
 .swatch[data-theme="city"] { --sw-felt: #0b1030; --sw-light: #34479a; --sw-wood: #ffd36b; }
-.swatch[data-theme="casino"] { --sw-felt: #04261a; --sw-light: #157a47; --sw-wood: #d4a73a; }
 
 
 /* ---------- Кнопки ---------- */
@@ -1472,23 +1462,6 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 
 
 /* ---------- Фони тем ---------- */
-/* Ігровий стіл: дерев'яні дошки + світло лампи по центру */
-:root:not([data-theme]) body,
-:root[data-theme="table"] body {
-  background:
-    radial-gradient(ellipse 70% 55% at 50% 32%, rgba(255, 225, 160, 0.38), transparent 70%),
-    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 160px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 9px, rgba(0, 0, 0, 0.04) 9px 11px, transparent 11px 23px),
-    linear-gradient(180deg, #8a5a32, #6e4425 60%, #553319);
-  background-attachment: fixed;
-}
-:root:not([data-theme]) body::before,
-:root[data-theme="table"] body::before {
-  background-image:
-    repeating-radial-gradient(ellipse 260px 40px at 20% 60%, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 9px),
-    repeating-radial-gradient(ellipse 300px 50px at 80% 25%, rgba(0, 0, 0, 0.045) 0 2px, transparent 2px 11px);
-}
 /* Нічне місто: небо, зірки й силуети хмарочосів */
 :root[data-theme="city"] body {
   background:
@@ -1509,24 +1482,6 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 260' preserveAspectRatio='xMidYMax slice'%3E%3Cg fill='%23070a1f'%3E%3Crect x='0' y='142' width='70' height='118'/%3E%3Crect x='74' y='134' width='102' height='126'/%3E%3Crect x='122' y='106' width='6' height='28'/%3E%3Crect x='176' y='157' width='103' height='103'/%3E%3Crect x='282' y='30' width='103' height='230'/%3E%3Crect x='330' y='2' width='6' height='28'/%3E%3Crect x='385' y='154' width='64' height='106'/%3E%3Crect x='414' y='126' width='6' height='28'/%3E%3Crect x='452' y='159' width='97' height='101'/%3E%3Crect x='552' y='31' width='92' height='229'/%3E%3Crect x='646' y='63' width='85' height='197'/%3E%3Crect x='735' y='135' width='93' height='125'/%3E%3Crect x='778' y='107' width='6' height='28'/%3E%3Crect x='828' y='133' width='79' height='127'/%3E%3Crect x='864' y='105' width='6' height='28'/%3E%3Crect x='909' y='54' width='96' height='206'/%3E%3Crect x='954' y='26' width='6' height='28'/%3E%3Crect x='1008' y='150' width='99' height='110'/%3E%3Crect x='1110' y='84' width='72' height='176'/%3E%3Crect x='1185' y='145' width='89' height='115'/%3E%3C/g%3E%3Cg fill='%23ffd36b' opacity='0.75'%3E%3Crect x='8' y='154' width='6' height='8'/%3E%3Crect x='36' y='154' width='6' height='8'/%3E%3Crect x='22' y='172' width='6' height='8'/%3E%3Crect x='36' y='172' width='6' height='8'/%3E%3Crect x='8' y='190' width='6' height='8'/%3E%3Crect x='36' y='190' width='6' height='8'/%3E%3Crect x='50' y='208' width='6' height='8'/%3E%3Crect x='22' y='226' width='6' height='8'/%3E%3Crect x='36' y='226' width='6' height='8'/%3E%3Crect x='8' y='244' width='6' height='8'/%3E%3Crect x='96' y='146' width='6' height='8'/%3E%3Crect x='110' y='146' width='6' height='8'/%3E%3Crect x='82' y='182' width='6' height='8'/%3E%3Crect x='96' y='182' width='6' height='8'/%3E%3Crect x='124' y='182' width='6' height='8'/%3E%3Crect x='138' y='182' width='6' height='8'/%3E%3Crect x='124' y='200' width='6' height='8'/%3E%3Crect x='152' y='200' width='6' height='8'/%3E%3Crect x='138' y='218' width='6' height='8'/%3E%3Crect x='212' y='169' width='6' height='8'/%3E%3Crect x='184' y='187' width='6' height='8'/%3E%3Crect x='226' y='187' width='6' height='8'/%3E%3Crect x='254' y='187' width='6' height='8'/%3E%3Crect x='268' y='187' width='6' height='8'/%3E%3Crect x='184' y='205' width='6' height='8'/%3E%3Crect x='212' y='205' width='6' height='8'/%3E%3Crect x='226' y='205' width='6' height='8'/%3E%3Crect x='268' y='205' width='6' height='8'/%3E%3Crect x='254' y='223' width='6' height='8'/%3E%3Crect x='226' y='241' width='6' height='8'/%3E%3Crect x='240' y='241' width='6' height='8'/%3E%3Crect x='254' y='241' width='6' height='8'/%3E%3Crect x='268' y='241' width='6' height='8'/%3E%3Crect x='290' y='42' width='6' height='8'/%3E%3Crect x='304' y='42' width='6' height='8'/%3E%3Crect x='346' y='42' width='6' height='8'/%3E%3Crect x='360' y='42' width='6' height='8'/%3E%3Crect x='360' y='78' width='6' height='8'/%3E%3Crect x='304' y='96' width='6' height='8'/%3E%3Crect x='332' y='96' width='6' height='8'/%3E%3Crect x='304' y='114' width='6' height='8'/%3E%3Crect x='318' y='114' width='6' height='8'/%3E%3Crect x='304' y='132' width='6' height='8'/%3E%3Crect x='360' y='132' width='6' height='8'/%3E%3Crect x='374' y='132' width='6' height='8'/%3E%3Crect x='360' y='150' width='6' height='8'/%3E%3Crect x='346' y='168' width='6' height='8'/%3E%3Crect x='374' y='168' width='6' height='8'/%3E%3Crect x='346' y='186' width='6' height='8'/%3E%3Crect x='346' y='204' width='6' height='8'/%3E%3Crect x='360' y='204' width='6' height='8'/%3E%3Crect x='304' y='222' width='6' height='8'/%3E%3Crect x='290' y='240' width='6' height='8'/%3E%3Crect x='393' y='166' width='6' height='8'/%3E%3Crect x='407' y='166' width='6' height='8'/%3E%3Crect x='393' y='202' width='6' height='8'/%3E%3Crect x='421' y='220' width='6' height='8'/%3E%3Crect x='460' y='171' width='6' height='8'/%3E%3Crect x='474' y='171' width='6' height='8'/%3E%3Crect x='488' y='171' width='6' height='8'/%3E%3Crect x='530' y='171' width='6' height='8'/%3E%3Crect x='530' y='189' width='6' height='8'/%3E%3Crect x='460' y='207' width='6' height='8'/%3E%3Crect x='488' y='225' width='6' height='8'/%3E%3Crect x='502' y='225' width='6' height='8'/%3E%3Crect x='516' y='225' width='6' height='8'/%3E%3Crect x='530' y='225' width='6' height='8'/%3E%3Crect x='474' y='243' width='6' height='8'/%3E%3Crect x='502' y='243' width='6' height='8'/%3E%3Crect x='602' y='43' width='6' height='8'/%3E%3Crect x='616' y='43' width='6' height='8'/%3E%3Crect x='616' y='61' width='6' height='8'/%3E%3Crect x='630' y='61' width='6' height='8'/%3E%3Crect x='574' y='79' width='6' height='8'/%3E%3Crect x='588' y='79' width='6' height='8'/%3E%3Crect x='588' y='97' width='6' height='8'/%3E%3Crect x='602' y='97' width='6' height='8'/%3E%3Crect x='616' y='97' width='6' height='8'/%3E%3Crect x='630' y='97' width='6' height='8'/%3E%3Crect x='574' y='115' width='6' height='8'/%3E%3Crect x='602' y='115' width='6' height='8'/%3E%3Crect x='574' y='133' width='6' height='8'/%3E%3Crect x='588' y='133' width='6' height='8'/%3E%3Crect x='560' y='151' width='6' height='8'/%3E%3Crect x='560' y='169' width='6' height='8'/%3E%3Crect x='616' y='169' width='6' height='8'/%3E%3Crect x='574' y='187' width='6' height='8'/%3E%3Crect x='588' y='187' width='6' height='8'/%3E%3Crect x='602' y='187' width='6' height='8'/%3E%3Crect x='588' y='205' width='6' height='8'/%3E%3Crect x='602' y='205' width='6' height='8'/%3E%3Crect x='560' y='223' width='6' height='8'/%3E%3Crect x='588' y='223' width='6' height='8'/%3E%3Crect x='616' y='223' width='6' height='8'/%3E%3Crect x='616' y='241' width='6' height='8'/%3E%3Crect x='654' y='75' width='6' height='8'/%3E%3Crect x='710' y='75' width='6' height='8'/%3E%3Crect x='696' y='93' width='6' height='8'/%3E%3Crect x='710' y='93' width='6' height='8'/%3E%3Crect x='654' y='111' width='6' height='8'/%3E%3Crect x='682' y='111' width='6' height='8'/%3E%3Crect x='696' y='111' width='6' height='8'/%3E%3Crect x='682' y='129' width='6' height='8'/%3E%3Crect x='696' y='129' width='6' height='8'/%3E%3Crect x='682' y='147' width='6' height='8'/%3E%3Crect x='696' y='147' width='6' height='8'/%3E%3Crect x='668' y='165' width='6' height='8'/%3E%3Crect x='654' y='183' width='6' height='8'/%3E%3Crect x='682' y='183' width='6' height='8'/%3E%3Crect x='696' y='201' width='6' height='8'/%3E%3Crect x='710' y='201' width='6' height='8'/%3E%3Crect x='668' y='219' width='6' height='8'/%3E%3Crect x='682' y='219' width='6' height='8'/%3E%3Crect x='696' y='219' width='6' height='8'/%3E%3Crect x='710' y='219' width='6' height='8'/%3E%3Crect x='654' y='237' width='6' height='8'/%3E%3Crect x='668' y='237' width='6' height='8'/%3E%3Crect x='682' y='237' width='6' height='8'/%3E%3Crect x='710' y='237' width='6' height='8'/%3E%3Crect x='771' y='147' width='6' height='8'/%3E%3Crect x='785' y='147' width='6' height='8'/%3E%3Crect x='757' y='165' width='6' height='8'/%3E%3Crect x='785' y='183' width='6' height='8'/%3E%3Crect x='799' y='183' width='6' height='8'/%3E%3Crect x='813' y='183' width='6' height='8'/%3E%3Crect x='743' y='201' width='6' height='8'/%3E%3Crect x='785' y='201' width='6' height='8'/%3E%3Crect x='757' y='219' width='6' height='8'/%3E%3Crect x='813' y='219' width='6' height='8'/%3E%3Crect x='850' y='145' width='6' height='8'/%3E%3Crect x='836' y='163' width='6' height='8'/%3E%3Crect x='864' y='163' width='6' height='8'/%3E%3Crect x='892' y='163' width='6' height='8'/%3E%3Crect x='878' y='181' width='6' height='8'/%3E%3Crect x='836' y='199' width='6' height='8'/%3E%3Crect x='850' y='199' width='6' height='8'/%3E%3Crect x='864' y='199' width='6' height='8'/%3E%3Crect x='892' y='199' width='6' height='8'/%3E%3Crect x='836' y='217' width='6' height='8'/%3E%3Crect x='850' y='217' width='6' height='8'/%3E%3Crect x='864' y='217' width='6' height='8'/%3E%3Crect x='945' y='66' width='6' height='8'/%3E%3Crect x='945' y='84' width='6' height='8'/%3E%3Crect x='917' y='120' width='6' height='8'/%3E%3Crect x='931' y='120' width='6' height='8'/%3E%3Crect x='945' y='120' width='6' height='8'/%3E%3Crect x='973' y='120' width='6' height='8'/%3E%3Crect x='987' y='138' width='6' height='8'/%3E%3Crect x='987' y='156' width='6' height='8'/%3E%3Crect x='931' y='174' width='6' height='8'/%3E%3Crect x='945' y='174' width='6' height='8'/%3E%3Crect x='959' y='174' width='6' height='8'/%3E%3Crect x='987' y='174' width='6' height='8'/%3E%3Crect x='959' y='210' width='6' height='8'/%3E%3Crect x='973' y='210' width='6' height='8'/%3E%3Crect x='987' y='210' width='6' height='8'/%3E%3Crect x='931' y='228' width='6' height='8'/%3E%3Crect x='959' y='228' width='6' height='8'/%3E%3Crect x='973' y='228' width='6' height='8'/%3E%3Crect x='987' y='228' width='6' height='8'/%3E%3Crect x='959' y='246' width='6' height='8'/%3E%3Crect x='1030' y='162' width='6' height='8'/%3E%3Crect x='1044' y='162' width='6' height='8'/%3E%3Crect x='1072' y='162' width='6' height='8'/%3E%3Crect x='1086' y='162' width='6' height='8'/%3E%3Crect x='1016' y='198' width='6' height='8'/%3E%3Crect x='1030' y='198' width='6' height='8'/%3E%3Crect x='1058' y='198' width='6' height='8'/%3E%3Crect x='1030' y='216' width='6' height='8'/%3E%3Crect x='1044' y='216' width='6' height='8'/%3E%3Crect x='1030' y='234' width='6' height='8'/%3E%3Crect x='1132' y='96' width='6' height='8'/%3E%3Crect x='1118' y='114' width='6' height='8'/%3E%3Crect x='1118' y='132' width='6' height='8'/%3E%3Crect x='1160' y='150' width='6' height='8'/%3E%3Crect x='1118' y='168' width='6' height='8'/%3E%3Crect x='1132' y='168' width='6' height='8'/%3E%3Crect x='1160' y='168' width='6' height='8'/%3E%3Crect x='1132' y='186' width='6' height='8'/%3E%3Crect x='1146' y='186' width='6' height='8'/%3E%3Crect x='1118' y='204' width='6' height='8'/%3E%3Crect x='1146' y='240' width='6' height='8'/%3E%3Crect x='1193' y='157' width='6' height='8'/%3E%3Crect x='1207' y='157' width='6' height='8'/%3E%3Crect x='1235' y='157' width='6' height='8'/%3E%3Crect x='1193' y='175' width='6' height='8'/%3E%3Crect x='1235' y='175' width='6' height='8'/%3E%3Crect x='1263' y='175' width='6' height='8'/%3E%3Crect x='1221' y='193' width='6' height='8'/%3E%3Crect x='1235' y='193' width='6' height='8'/%3E%3Crect x='1249' y='193' width='6' height='8'/%3E%3Crect x='1207' y='211' width='6' height='8'/%3E%3Crect x='1263' y='211' width='6' height='8'/%3E%3Crect x='1193' y='229' width='6' height='8'/%3E%3Crect x='1207' y='229' width='6' height='8'/%3E%3Crect x='1235' y='229' width='6' height='8'/%3E%3Crect x='1249' y='229' width='6' height='8'/%3E%3Crect x='1263' y='229' width='6' height='8'/%3E%3C/g%3E%3C/svg%3E") bottom center / auto 100% repeat-x;
   opacity: 0.95;
 }
-/* Казино: темно-зелений оксамит із золотим візерунком і рамкою */
-:root[data-theme="casino"] body {
-  background:
-    radial-gradient(ellipse at 50% 35%, rgba(40, 160, 90, 0.35), transparent 65%),
-    radial-gradient(circle at 0 0, rgba(212, 167, 58, 0.16) 0 3px, transparent 4px) 0 0 / 34px 34px,
-    radial-gradient(circle at 17px 17px, transparent 9px, rgba(212, 167, 58, 0.1) 10px 11px, transparent 12px) 0 0 / 34px 34px,
-    radial-gradient(ellipse at 50% 50%, #0f5534, #062b1c 75%, #021510);
-  background-attachment: fixed;
-}
-:root[data-theme="casino"] body::before {
-  inset: 8px;
-  border: 2px solid rgba(212, 167, 58, 0.55);
-  border-radius: 18px;
-  box-shadow: inset 0 0 0 6px rgba(0, 0, 0, 0.25), inset 0 0 0 8px rgba(212, 167, 58, 0.3), inset 0 0 80px rgba(0, 0, 0, 0.6);
-  background: none;
-}
-:root[data-theme="casino"] .board-wrap .board { box-shadow: 0 0 0 2px #d4a73a, 0 0 0 5px #3a1d12, 0 0 0 6px #d4a73a, 0 18px 40px rgba(0, 0, 0, 0.6); }
-:root[data-theme="casino"] .board-center .logo { color: #f5d27a; }
 :root[data-theme="city"] .board-wrap .board { box-shadow: 0 0 0 2px rgba(255, 211, 107, 0.5), 0 18px 40px rgba(0, 0, 0, 0.6); }
 
 /* ---------- Клітинки як картки: заокруглені, з глянцем і тінню ---------- */
