@@ -6,14 +6,18 @@
 Правило архітектури: телефон лише надсилає прохання, а сервер перевіряє
 гравця, чергу ходу, гроші й правила. Самі правила гри живуть у game.py.
 """
+import functools
 import os
 import sqlite3
+import threading
 from contextlib import closing
 
-from flask import Flask, abort, current_app, g, jsonify, render_template
+from flask import Flask, abort, current_app, g, jsonify, render_template, request
 from flask_socketio import SocketIO, emit
+from flask_socketio import join_room as sio_join_room
+from flask_socketio import leave_room as sio_leave_room
 
-from game import is_valid_room_code
+from game import LobbyError, RoomManager, is_valid_room_code
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -83,6 +87,126 @@ def on_connect(auth=None):
 @socketio.on("ping_server")
 def on_ping(data=None):
     return {"ok": True}
+
+
+# ---------- Лобі ----------
+# Кожна дія відповідає телефону через callback: {"ok": True, ...} або
+# {"ok": False, "error": "текст для гравця"}. Зміни в кімнаті отримують
+# усі її гравці подією "room_state".
+
+rooms = RoomManager()
+sessions = {}                 # sid з'єднання -> (код кімнати, id гравця)
+sessions_lock = threading.Lock()
+
+
+def _ok(**data):
+    return {"ok": True, **data}
+
+
+def _fail(message):
+    return {"ok": False, "error": message}
+
+
+def lobby_action(fn):
+    """Перетворює помилки правил на відповідь {"ok": False, ...}."""
+    @functools.wraps(fn)
+    def wrapper(data=None, *args):
+        if not isinstance(data, dict):
+            data = {}
+        try:
+            return fn(data)
+        except LobbyError as exc:
+            return _fail(str(exc))
+    return wrapper
+
+
+def _bind(room, player):
+    """Прив'язує це з'єднання до гравця й додає його в канал кімнати."""
+    with sessions_lock:
+        sessions[request.sid] = (room.code, player.id)
+    sio_join_room(room.code)
+
+
+def _current():
+    with sessions_lock:
+        found = sessions.get(request.sid)
+    if found is None:
+        raise LobbyError("Ти не в кімнаті. Онови сторінку.")
+    return found
+
+
+def _broadcast(room):
+    socketio.emit("room_state", room.public(), to=room.code)
+
+
+@socketio.on("room_info")
+@lobby_action
+def on_room_info(data):
+    return _ok(room=rooms.public(data.get("code")))
+
+
+@socketio.on("create_room")
+@lobby_action
+def on_create_room(data):
+    room, player = rooms.create_room(
+        data.get("name"), data.get("mode"), data.get("capital"), data.get("timer")
+    )
+    _bind(room, player)
+    return _ok(code=room.code, player_id=player.id, token=player.token, room=room.public())
+
+
+@socketio.on("join_room")
+@lobby_action
+def on_join_room(data):
+    room, player = rooms.join(data.get("code"), data.get("name"))
+    _bind(room, player)
+    _broadcast(room)
+    return _ok(code=room.code, player_id=player.id, token=player.token, room=room.public())
+
+
+@socketio.on("resume")
+@lobby_action
+def on_resume(data):
+    room, player = rooms.resume(data.get("code"), data.get("token"))
+    _bind(room, player)
+    _broadcast(room)
+    return _ok(code=room.code, player_id=player.id, room=room.public())
+
+
+@socketio.on("leave_room")
+@lobby_action
+def on_leave_room(data):
+    code, player_id = _current()
+    room = rooms.leave(code, player_id)
+    with sessions_lock:
+        for sid, value in list(sessions.items()):
+            if value == (code, player_id):
+                del sessions[sid]
+    sio_leave_room(code)
+    if room is not None:
+        _broadcast(room)
+    return _ok()
+
+
+@socketio.on("start_game")
+@lobby_action
+def on_start_game(data):
+    code, player_id = _current()
+    room = rooms.start(code, player_id)
+    _broadcast(room)
+    return _ok()
+
+
+@socketio.on("disconnect")
+def on_disconnect(*args):
+    with sessions_lock:
+        found = sessions.pop(request.sid, None)
+        still_here = found is not None and found in sessions.values()
+    if found is None or still_here:
+        return
+    room = rooms.set_connected(found[0], found[1], False)
+    if room is not None:
+        _broadcast(room)
 
 
 # ---------- Сторінки ----------
