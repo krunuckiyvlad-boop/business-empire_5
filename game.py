@@ -11,6 +11,7 @@ import json
 import math
 import secrets
 import threading
+import logging
 import time
 from dataclasses import dataclass, field
 
@@ -1633,8 +1634,12 @@ class RoomManager:
         changed = []
         with self._lock:
             for room in self._rooms.values():
-                if room.status == PLAYING and room.tick_timers(now):
-                    changed.append(room)
+                try:
+                    if room.status == PLAYING and room.tick_timers(now):
+                        changed.append(room)
+                except Exception:  # одна зламана кімната не зупиняє таймери інших
+                    logging.getLogger("business_empire").exception("Таймер кімнати %s", room.code)
+                    room.deadline = now + 30
             for room in changed:
                 self._save(room)
         return changed
