@@ -183,6 +183,9 @@ def lobby_action(fn):
             return fn(data)
         except LobbyError as exc:
             return _fail(str(exc))
+        except Exception:  # несподівана помилка не повинна «вішати» гру
+            log.exception("Помилка в обробнику %s", fn.__name__)
+            return _fail("Сервер не відповідає. Спробуй ще раз.")
     return wrapper
 
 
@@ -293,8 +296,11 @@ _timer_lock = threading.Lock()
 def _timer_loop():
     while True:
         socketio.sleep(1)
-        for room in rooms.tick(time.time()):
-            _broadcast(room)
+        try:
+            for room in rooms.tick(time.time()):
+                _broadcast(room)
+        except Exception:  # таймер не має зупинятися через одну помилку
+            log.exception("Помилка таймера")
 
 
 def start_timer():
