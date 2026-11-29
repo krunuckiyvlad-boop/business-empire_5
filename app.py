@@ -1,5 +1,9 @@
 """BUSINESS EMPIRE — сервер: налаштування, сторінки, зв'язок із гравцями, база.
 
+База (етап 9): якщо в Render задано DATABASE_URL (Neon Postgres), кімнати
+зберігаються там і переживають сон і перезапуск сервера. Без DATABASE_URL —
+локальний файл SQLite (для перевірки на своєму комп'ютері).
+
 Локально:   python app.py
 На Render:  gunicorn -w 1 --threads 100 app:app
 
@@ -7,18 +11,20 @@
 гравця, чергу ходу, гроші й правила. Самі правила гри живуть у game.py.
 """
 import functools
+import logging
 import os
 import sqlite3
 import threading
 import time
-from contextlib import closing
 
-from flask import Flask, abort, current_app, g, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request
 from flask_socketio import SocketIO, emit
 from flask_socketio import join_room as sio_join_room
 from flask_socketio import leave_room as sio_leave_room
 
-from game import MODES, LobbyError, RoomManager, board_data, is_valid_room_code
+from game import MODES, LobbyError, Room, RoomManager, board_data, is_valid_room_code
+
+log = logging.getLogger("business_empire")
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -28,8 +34,9 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
     DEBUG = os.environ.get("FLASK_DEBUG") == "1"
-    # SQLite — для розробки. На безкоштовному Render файл зникає після
-    # перезапуску, тому до етапу 9 обираємо постійну базу.
+    # Постійна база Neon: посилання postgresql://… задається в Render як DATABASE_URL.
+    DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+    # Без DATABASE_URL — файл SQLite (на Render він зникає після перезапуску).
     DATABASE_PATH = os.environ.get(
         "DATABASE_PATH", os.path.join(BASE_DIR, "business_empire.db")
     )
@@ -50,29 +57,84 @@ CREATE TABLE IF NOT EXISTS rooms (
     mode        TEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'lobby',
     state_json  TEXT NOT NULL DEFAULT '{}',
-    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+)
 """
+KEEP_DAYS = 7   # кімнати без змін довше тижня видаляються
 
 
-def get_db():
-    if "db" not in g:
-        g.db = sqlite3.connect(current_app.config["DATABASE_PATH"])
-        g.db.row_factory = sqlite3.Row
-    return g.db
+class Storage:
+    """Збереження кімнат: Postgres (Neon), якщо є посилання, інакше файл SQLite."""
 
+    def __init__(self, url="", path=""):
+        self.url = url
+        self.path = path
+        self.pg = bool(url)
+        self.ph = "%s" if self.pg else "?"
+        self._conn = None
+        self._lock = threading.Lock()
 
-def init_db(app):
-    with closing(sqlite3.connect(app.config["DATABASE_PATH"])) as conn:
-        conn.executescript(SCHEMA)
-        conn.commit()
+    def _connect(self):
+        if self.pg:
+            import psycopg   # лише коли є Neon
+            return psycopg.connect(self.url, autocommit=True, connect_timeout=10)
+        return sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
 
-    @app.teardown_appcontext
-    def _close_db(_exc=None):
-        db = g.pop("db", None)
-        if db is not None:
-            db.close()
+    def _run(self, sql, params=(), fetch=False):
+        """Виконує запит. Neon закриває неактивні з'єднання, тому при помилці — нове з'єднання і ще спроба."""
+        with self._lock:
+            for attempt in (1, 2):
+                try:
+                    if self._conn is None:
+                        self._conn = self._connect()
+                    cur = self._conn.cursor()
+                    cur.execute(sql, params)
+                    rows = cur.fetchall() if fetch else None
+                    cur.close()
+                    return rows
+                except Exception:
+                    try:
+                        if self._conn is not None:
+                            self._conn.close()
+                    except Exception:
+                        pass
+                    self._conn = None
+                    if attempt == 2:
+                        raise
+
+    def init(self):
+        self._run(SCHEMA)
+        old = ("NOW() - INTERVAL '%d days'" % KEEP_DAYS) if self.pg else ("datetime('now', '-%d days')" % KEEP_DAYS)
+        self._run("DELETE FROM rooms WHERE updated_at < " + old)
+
+    def save(self, room):
+        p = self.ph
+        try:
+            self._run(
+                f"INSERT INTO rooms (code, mode, status, state_json, updated_at) "
+                f"VALUES ({p}, {p}, {p}, {p}, CURRENT_TIMESTAMP) "
+                f"ON CONFLICT (code) DO UPDATE SET status = EXCLUDED.status, "
+                f"state_json = EXCLUDED.state_json, updated_at = CURRENT_TIMESTAMP",
+                (room.code, room.mode, room.status, room.to_json()),
+            )
+        except Exception:
+            log.exception("Не вдалося зберегти кімнату %s", room.code)
+
+    def delete(self, code):
+        try:
+            self._run(f"DELETE FROM rooms WHERE code = {self.ph}", (code,))
+        except Exception:
+            log.exception("Не вдалося видалити кімнату %s", code)
+
+    def load_all(self):
+        rooms = []
+        for (text,) in self._run("SELECT state_json FROM rooms", fetch=True) or []:
+            try:
+                rooms.append(Room.from_json(text))
+            except Exception:
+                log.exception("Пошкоджена кімната в базі — пропускаю")
+        return rooms
 
 
 # ---------- Зв'язок із гравцями ----------
@@ -284,8 +346,15 @@ def create_app(config_class=Config):
         async_mode="threading",
         cors_allowed_origins=app.config["CORS_ORIGINS"],
     )
-    init_db(app)
     if not app.config.get("TESTING"):
+        storage = Storage(app.config["DATABASE_URL"], app.config["DATABASE_PATH"])
+        try:
+            storage.init()
+            rooms.store = storage
+            count = rooms.load(storage.load_all())
+            log.warning("База: %s, відновлено кімнат: %d", "Neon Postgres" if storage.pg else "SQLite", count)
+        except Exception:
+            log.exception("База недоступна — кімнати житимуть лише в пам'яті")
         start_timer()
     return app
 
