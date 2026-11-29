@@ -206,6 +206,7 @@
       check: "⚖", forum: "◎", go_to_check: "→⚖", transport: "Т", utility: "К",
     };
     const LEVEL_LABELS = { expansion_1: "Розширення 1", expansion_2: "Розширення 2", corporation: "Corporation" };
+    const LEVEL_SHORT = { expansion_1: "Р1", expansion_2: "Р2", corporation: "★" };
     let board = null;          // дані поля з сервера
     let latestRoom = null;     // останній стан кімнати для поля
 
@@ -277,11 +278,29 @@
       document.querySelectorAll("#board .tokens").forEach((t) => { t.textContent = ""; });
       // Власники клітинок: кутик кольору власника
       const owners = (room.game && room.game.owner) || {};
+      const levels = (room.game && room.game.level) || {};
+      const mortgaged = (room.game && room.game.mortgaged) || [];
       document.querySelectorAll("#board .cell").forEach((c) => {
         const ownerId = owners[c.dataset.pos];
         const p = ownerId && room.players.find((x) => x.id === ownerId);
         c.classList.toggle("owned", !!p);
         if (p) c.style.setProperty("--owner", p.color); else c.style.removeProperty("--owner");
+        // Рівень розширення: Р1, Р2, ★ (Corporation)
+        let badge = c.querySelector(".lvl");
+        const lv = levels[c.dataset.pos] || 0;
+        if (lv) {
+          if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "lvl";
+            c.appendChild(badge);
+          }
+          const key = board.levels[lv - 1];
+          badge.textContent = LEVEL_SHORT[key];
+          badge.classList.toggle("corp", key === "corporation");
+        } else if (badge) {
+          badge.remove();
+        }
+        c.classList.toggle("mortgaged", mortgaged.includes(Number(c.dataset.pos)));
       });
       const current = room.game && room.game.current;
       room.turn_order.forEach((id) => {
@@ -376,6 +395,13 @@
       });
 
       renderResult(room, game);
+      renderMyProps(room, game, myTurn);
+      const lic = $("licenses-info");
+      show(lic, !!game.licenses && room.status === "playing");
+      if (game.licenses) {
+        lic.textContent = "📜 Ліцензії: " + game.licenses.expansion + " розширень · " +
+          game.licenses.corporation + " Corporation";
+      }
       $("play-summary").textContent = summary(room);
       if (!$("cell-sheet").hidden) openCell(Number($("cell-sheet").dataset.pos));
     }
@@ -384,7 +410,7 @@
     const shownPos = {};        // де фішки показані на екрані зараз
     let shownInCheck = {};
     let animTimer = null;
-    const STEP_MS = 350;        // швидкість ходьби: мілісекунд на одну клітинку
+    const STEP_MS = 350;
     const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function animateMoves(room) {
@@ -541,14 +567,112 @@
         note.textContent = "Хід зроблено. Можна передати хід.";
         addAction("Завершити хід ➜", "", "end_turn");
       }
+      if (game.phase !== "buy" && myBuildable(game).length) {
+        note.textContent += " 🏗 Можна розширити бізнес — дивись «Мої бізнеси».";
+      }
     }
 
-    async function doAction(action) {
-      document.querySelectorAll("#actions button").forEach((b) => { b.disabled = true; });
-      const resp = await ask("game_action", { action });
+    // ---------- Розширення і застава: ті самі правила, що й на сервері ----------
+    const lvlOf = (game, pos) => (game.level || {})[String(pos)] || 0;
+    const isMortgaged = (game, pos) => (game.mortgaged || []).includes(pos);
+    const groupOf = (group) => board.cells.filter((c) => c.group === group).map((c) => c.pos);
+    const ownsGroup = (game, pid, group) =>
+      groupOf(group).every((p) => (game.owner || {})[String(p)] === pid);
+
+    function buildWhy(game, cell) {
+      if (cell.type !== "business") return "Транспорт і комунальні компанії не розширюються";
+      if (!ownsGroup(game, me, cell.group)) return "Спершу збери всю групу";
+      const group = groupOf(cell.group);
+      if (group.some((p) => isMortgaged(game, p))) return "У групі є клітинка в заставі — спершу викупи її";
+      const lvl = lvlOf(game, cell.pos);
+      const max = board.levels.length;
+      if (lvl >= max) return "Тут уже Corporation";
+      if (lvl > Math.min(...group.map((p) => lvlOf(game, p)))) return "Розширюй групу рівномірно: спершу інші клітинки";
+      if (game.money[me] < cell.step) return "Не вистачає грошей: потрібно " + cell.step + CUR;
+      if (game.licenses) {
+        const corp = lvl + 1 === max;
+        if (game.licenses[corp ? "corporation" : "expansion"] < 1) {
+          return corp ? "Ліцензії Corporation закінчилися" : "Ліцензії на розширення закінчилися";
+        }
+      }
+      return "";
+    }
+
+    function sellWhy(game, cell) {
+      const lvl = lvlOf(game, cell.pos);
+      const group = groupOf(cell.group);
+      if (lvl < Math.max(...group.map((p) => lvlOf(game, p)))) return "Продавай рівномірно: спершу з інших клітинок групи";
+      const max = board.levels.length;
+      if (game.licenses && lvl === max && game.licenses.expansion < max - 1) {
+        return "Щоб продати Corporation, у банку мають бути " + (max - 1) + " ліцензії на розширення";
+      }
+      return "";
+    }
+
+    function mortgageWhy(game, cell) {
+      if (cell.type === "business" && groupOf(cell.group).some((p) => lvlOf(game, p))) {
+        return "Спершу продай розширення в цій групі";
+      }
+      return "";
+    }
+
+    function myCells(game) {
+      return Object.keys(game.owner || {})
+        .filter((pos) => game.owner[pos] === me)
+        .map(Number)
+        .sort((x, y) => x - y)
+        .map((pos) => board.cells[pos - 1]);
+    }
+
+    function myBuildable(game) {
+      return myCells(game).filter((c) => c.type === "business" && !buildWhy(game, c));
+    }
+
+    function levelText(game, cell, pid) {
+      pid = pid || me;
+      if (isMortgaged(game, cell.pos)) return "🔒 у заставі";
+      const lvl = lvlOf(game, cell.pos);
+      if (lvl) return LEVEL_LABELS[board.levels[lvl - 1]];
+      if (cell.type === "business") return ownsGroup(game, pid, cell.group) ? "уся група ✓" : "без розширень";
+      return "";
+    }
+
+    function renderMyProps(room, game, myTurn) {
+      const cells = room.status === "playing" ? myCells(game) : [];
+      show($("my-props-card"), cells.length > 0);
+      const list = $("my-props");
+      list.textContent = "";
+      cells.forEach((cell) => {
+        const li = document.createElement("li");
+        if (cell.group) li.style.setProperty("--g", board.groups[cell.group].color);
+        const name = document.createElement("span");
+        name.className = "p-name";
+        name.textContent = (cell.icon ? cell.icon + " " : "") + cell.name;
+        const lvl = document.createElement("span");
+        lvl.className = "p-level";
+        lvl.textContent = levelText(game, cell);
+        li.append(name, lvl);
+        if (myTurn && cell.type === "business" && !buildWhy(game, cell)) {
+          li.classList.add("can-build");
+          const t = document.createElement("span");
+          t.className = "tag me";
+          t.textContent = "🏗 можна";
+          li.appendChild(t);
+        }
+        li.classList.toggle("is-mortgaged", isMortgaged(game, cell.pos));
+        li.addEventListener("click", () => openCell(cell.pos));
+        list.appendChild(li);
+      });
+    }
+
+    async function doAction(action, pos) {
+      const fromSheet = pos !== undefined;
+      const scope = fromSheet ? "#sheet-actions button" : "#actions button";
+      document.querySelectorAll(scope).forEach((b) => { b.disabled = true; });
+      const resp = await ask("game_action", fromSheet ? { action, pos } : { action });
       if (!resp.ok) {
-        $("action-error").textContent = resp.error;
         if (latestRoom) renderPlay(latestRoom);
+        $(fromSheet ? "sheet-error" : "action-error").textContent = resp.error;
       }
     }
 
@@ -639,7 +763,7 @@
         addRow(table, "Оренда", cell.rents[0] + CUR);
         addRow(table, "Уся група", cell.rents[0] * 2 + CUR);
         board.levels.forEach((lvl, i) => addRow(table, LEVEL_LABELS[lvl], cell.rents[i + 1] + CUR));
-        $("sheet-note").textContent = "Розширювати можна, коли вся група твоя.";
+        $("sheet-note").textContent = "Розширювати можна, коли вся група твоя і жодна її клітинка не в заставі. Будуй рівномірно по групі.";
       } else if (cell.type === "transport") {
         addRow(table, "Ціна", cell.price + CUR);
         board.transport_rent.forEach((r, i) =>
@@ -668,10 +792,18 @@
       }
 
       const room = latestRoom;
+      const game = room && room.game;
+      const actionsEl = $("sheet-actions");
+      actionsEl.textContent = "";
+      $("sheet-error").textContent = "";
       if (["business", "transport", "utility"].includes(cell.type)) {
-        const ownerId = room && room.game && room.game.owner ? room.game.owner[String(pos)] : null;
+        addRow(table, "Застава банку", "+" + cell.mortgage + CUR);
+        addRow(table, "Викуп із застави", cell.redeem + CUR);
+        const ownerId = game && game.owner ? game.owner[String(pos)] : null;
         const owner = ownerId && room.players.find((p) => p.id === ownerId);
         addRow(table, "Власник", owner ? owner.name + (owner.id === me ? " (ти)" : "") : "банк (вільна)");
+        if (owner) addRow(table, "Зараз", levelText(game, cell, owner.id) || "—");
+        if (owner && owner.id === me && room.status === "playing") renderCellActions(room, game, cell);
       }
 
       const here = room && room.game
@@ -682,6 +814,53 @@
       sheet.hidden = false;
       sheet.querySelector(".sheet-body").scrollTop = 0;
       $("sheet-close").focus({ preventScroll: true });
+    }
+
+    function sheetButton(text, cls, action, pos, why, locked) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "button " + cls;
+      btn.textContent = text;
+      btn.disabled = locked || !!why;
+      btn.addEventListener("click", () => doAction(action, pos));
+      $("sheet-actions").appendChild(btn);
+      if (why && !locked) {
+        const p = document.createElement("p");
+        p.className = "why";
+        p.textContent = why;
+        $("sheet-actions").appendChild(p);
+      }
+    }
+
+    function renderCellActions(room, game, cell) {
+      const myTurn = game.current === me;
+      const pos = cell.pos;
+      const box = $("sheet-actions");
+      if (!myTurn) {
+        const p = document.createElement("p");
+        p.className = "why";
+        p.textContent = "Розширювати, закладати й викупляти можна під час свого ходу.";
+        box.appendChild(p);
+      }
+      const locked = !myTurn;
+      const lvl = lvlOf(game, pos);
+      if (cell.type === "business" && !isMortgaged(game, pos)) {
+        if (lvl < board.levels.length) {
+          sheetButton("🏗 Побудувати " + LEVEL_LABELS[board.levels[lvl]] + " за " + cell.step + CUR,
+            "gold", "build", pos, buildWhy(game, cell), locked);
+        }
+        if (lvl > 0) {
+          sheetButton("Продати " + LEVEL_LABELS[board.levels[lvl - 1]] + " (+" + cell.sell + CUR + ")",
+            "secondary", "sell", pos, sellWhy(game, cell), locked);
+        }
+      }
+      if (isMortgaged(game, pos)) {
+        const why = game.money[me] < cell.redeem ? "Не вистачає грошей: потрібно " + cell.redeem + CUR : "";
+        sheetButton("🔓 Викупити за " + cell.redeem + CUR, "gold", "redeem", pos, why, locked);
+      } else {
+        sheetButton("🏦 Закласти банку (+" + cell.mortgage + CUR + ")", "secondary", "mortgage", pos,
+          mortgageWhy(game, cell), locked);
+      }
     }
 
     function closeCell() { $("cell-sheet").hidden = true; highlightGroup(null); }
@@ -765,7 +944,7 @@
         $("share-link").select();
         btn.textContent = "Виділено — скопіюй вручну";
       }
-      setTimeout(() => { btn.textContent = "Копіювати посилання для друзів"; }, 2000);
+      setTimeout(() => { btn.textContent = "Копіювати посилання"; }, 2000);
     });
 
     $("start-btn").addEventListener("click", async () => {
