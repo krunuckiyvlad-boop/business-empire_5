@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Віртуальне середовище
+.venv/
+venv/
+
+# Локальна база і секрети
+*.db
+*.sqlite3
+.env
+
+# Система
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
