@@ -2,10 +2,11 @@
 
 Тут немає мережі й браузера, тому правила можна перевіряти тестами окремо.
 Зараз: параметри режимів (етап 1), кімнати та лобі (етап 3), поля (етап 4),
-хід гравця (етап 5). Далі сюди додаються розширення, картки, аукціони, обмін і
-банкрутство. У грі немає будинків і готелів — лише розширення,
+хід гравця (етап 5), розширення, ліцензії й застава (етап 6). Далі сюди
+додаються картки, аукціони, обмін і банкрутство. У грі немає будинків і готелів — лише розширення,
 Corporation і ліцензії.
 """
+import math
 import secrets
 import threading
 import time
@@ -189,9 +190,30 @@ ICONS = {
 }
 
 
+MORTGAGE_RATE = 0.50   # застава: банк дає 50% ціни
+REDEEM_RATE = 0.55     # викуп: 55% ціни (50% + 10% від суми застави)
+SELL_RATE = 0.50       # продаж розширення банку: половина кроку
+
+
+def mortgage_value(price):
+    return int(price * MORTGAGE_RATE)
+
+
+def redeem_cost(price):
+    return math.ceil(price * REDEEM_RATE - 1e-9)
+
+
 def board_data(mode):
     """Поле для браузера: клітинки з номерами 1…N, групи й правила оренди."""
-    cells = [{"pos": i + 1, "icon": ICONS.get(c["name"], ""), **c} for i, c in enumerate(BOARDS[mode])]
+    cells = []
+    for i, c in enumerate(BOARDS[mode]):
+        cell = {"pos": i + 1, "icon": ICONS.get(c["name"], ""), **c}
+        if "price" in c:
+            cell["mortgage"] = mortgage_value(c["price"])
+            cell["redeem"] = redeem_cost(c["price"])
+        if "step" in c:
+            cell["sell"] = int(c["step"] * SELL_RATE)
+        cells.append(cell)
     return {
         "mode": mode,
         "size": len(cells),
@@ -200,6 +222,7 @@ def board_data(mode):
         "transport_rent": TRANSPORT_RENT[mode],
         "utility_mult": UTILITY_MULT[mode],
         "levels": list(MODES[mode]["levels"]),
+        "licenses": MODES[mode]["licenses"],
         "pass_start": MODES[mode]["pass_start"],
     }
 
@@ -338,6 +361,9 @@ class Room:
     log: list = field(default_factory=list)        # останні події для екрана
     deadline: float = 0.0                          # коли закінчиться час на хід
     result: dict = field(default_factory=dict)     # підсумок гри
+    level: dict = field(default_factory=dict)      # номер клітинки -> рівень (1 = розш. 1, … останній = Corporation)
+    mortgaged: set = field(default_factory=set)    # клітинки в заставі
+    licenses: dict = None                          # залишок ліцензій у банку (лише стандартний режим)
 
     def setup_game(self):
         """Стартові гроші з надбавкою за чергу й усі фішки на «Старті»."""
@@ -346,6 +372,8 @@ class Room:
             self.bonus[pid] = extra
             self.money[pid] = self.start_capital + extra
             self.position[pid] = 1
+        lic = MODES[self.mode]["licenses"]
+        self.licenses = dict(lic) if lic else None
         self.turn_index = 0
         self.round = 1
         self.phase = PH_ROLL
@@ -408,6 +436,12 @@ class Room:
         self.doubles_in_row = 0
         self.extra_roll = False
 
+    def _group(self, group):
+        return [i + 1 for i, c in enumerate(self._cells()) if c.get("group") == group]
+
+    def _owns_group(self, owner_id, group):
+        return all(self.owner.get(g) == owner_id for g in self._group(group))
+
     def _count_owned(self, owner_id, cell_type):
         return sum(1 for pos, o in self.owner.items()
                    if o == owner_id and self._cell(pos)["type"] == cell_type)
@@ -415,12 +449,14 @@ class Room:
     def rent_for(self, pos, dice_total):
         cell = self._cell(pos)
         owner_id = self.owner.get(pos)
-        if owner_id is None:
+        if owner_id is None or pos in self.mortgaged:
             return 0
         if cell["type"] == BUSINESS:
+            lvl = self.level.get(pos, 0)
+            if lvl:
+                return cell["rents"][lvl]
             rent = cell["rents"][0]
-            group = [i + 1 for i, c in enumerate(self._cells()) if c.get("group") == cell["group"]]
-            if all(self.owner.get(g) == owner_id for g in group):
+            if self._owns_group(owner_id, cell["group"]):
                 rent *= 2  # повна група без розширень
             return rent
         if cell["type"] == TRANSPORT:
@@ -447,6 +483,8 @@ class Room:
                 return
             if owner_id == pid:
                 self._say(f"{name} стає на свою клітинку {place}.")
+            elif pos in self.mortgaged:
+                self._say(f"{name} стає на {place}. Вона в заставі — оренди немає.")
             else:
                 rent = self.rent_for(pos, dice_total)
                 self.money[pid] -= rent
@@ -532,6 +570,130 @@ class Room:
         self.pending = 0
         self._after_resolution()
 
+    # ---------- розширення, ліцензії, застава (етап 6) ----------
+
+    def _my_cell(self, pid, pos, types=(BUSINESS, TRANSPORT, UTILITY)):
+        self._require_turn(pid)
+        if isinstance(pos, bool) or not isinstance(pos, int) or not 1 <= pos <= len(self._cells()):
+            raise GameError("Невідома клітинка")
+        cell = self._cell(pos)
+        if cell["type"] not in types:
+            raise GameError("Цю клітинку не можна змінити")
+        if self.owner.get(pos) != pid:
+            raise GameError("Це не твоя клітинка")
+        return cell
+
+    def _max_level(self):
+        return len(MODES[self.mode]["levels"])
+
+    def _level_name(self, lvl):
+        return {"expansion_1": "Розширення 1", "expansion_2": "Розширення 2",
+                "corporation": "Corporation"}[MODES[self.mode]["levels"][lvl - 1]]
+
+    def build_error(self, pid, pos):
+        """Чому не можна розширити (None — можна)."""
+        cell = self._cell(pos)
+        if cell["type"] != BUSINESS:
+            return "Транспорт і комунальні компанії не розширюються"
+        if not self._owns_group(pid, cell["group"]):
+            return "Спершу збери всю групу"
+        group = self._group(cell["group"])
+        if any(g in self.mortgaged for g in group):
+            return "У групі є клітинка в заставі — спершу викупи її"
+        lvl = self.level.get(pos, 0)
+        if lvl >= self._max_level():
+            return "Тут уже Corporation"
+        if lvl > min(self.level.get(g, 0) for g in group):
+            return "Розширюй групу рівномірно: спершу інші клітинки"
+        if self.money[pid] < cell["step"]:
+            return f"Не вистачає грошей: потрібно {cell['step']} $"
+        if self.licenses is not None:
+            kind = "corporation" if lvl + 1 == self._max_level() else "expansion"
+            if self.licenses[kind] < 1:
+                return ("Ліцензії Corporation закінчилися" if kind == "corporation"
+                        else "Ліцензії на розширення закінчилися")
+        return None
+
+    def sell_error(self, pid, pos):
+        cell = self._cell(pos)
+        lvl = self.level.get(pos, 0)
+        if cell["type"] != BUSINESS or not lvl:
+            return "Тут немає розширень"
+        group = self._group(cell["group"])
+        if lvl < max(self.level.get(g, 0) for g in group):
+            return "Продавай рівномірно: спершу з інших клітинок групи"
+        if self.licenses is not None and lvl == self._max_level():
+            need = self._max_level() - 1
+            if self.licenses["expansion"] < need:
+                return f"Щоб продати Corporation, у банку мають бути {need} ліцензії на розширення"
+        return None
+
+    def mortgage_error(self, pid, pos):
+        cell = self._cell(pos)
+        if pos in self.mortgaged:
+            return "Клітинка вже в заставі"
+        if cell["type"] == BUSINESS and any(self.level.get(g, 0) for g in self._group(cell["group"])):
+            return "Спершу продай розширення в цій групі"
+        return None
+
+    def build(self, pid, pos):
+        cell = self._my_cell(pid, pos, (BUSINESS,))
+        err = self.build_error(pid, pos)
+        if err:
+            raise GameError(err)
+        lvl = self.level.get(pos, 0) + 1
+        self.money[pid] -= cell["step"]
+        self.level[pos] = lvl
+        if self.licenses is not None:
+            if lvl == self._max_level():
+                self.licenses["corporation"] -= 1
+                self.licenses["expansion"] += lvl - 1  # розширення стають Corporation
+            else:
+                self.licenses["expansion"] -= 1
+        self._say(f"{self._name(pid)} будує {self._level_name(lvl)}: "
+                  f"{ICONS.get(cell['name'], '')} {cell['name']} (−{cell['step']} $).")
+
+    def sell(self, pid, pos):
+        cell = self._my_cell(pid, pos, (BUSINESS,))
+        err = self.sell_error(pid, pos)
+        if err:
+            raise GameError(err)
+        lvl = self.level[pos]
+        money = int(cell["step"] * SELL_RATE)
+        if self.licenses is not None:
+            if lvl == self._max_level():
+                self.licenses["corporation"] += 1
+                self.licenses["expansion"] -= lvl - 1
+            else:
+                self.licenses["expansion"] += 1
+        if lvl == 1:
+            del self.level[pos]
+        else:
+            self.level[pos] = lvl - 1
+        self.money[pid] += money
+        self._say(f"{self._name(pid)} продає {self._level_name(lvl)} на {cell['name']} (+{money} $).")
+
+    def mortgage(self, pid, pos):
+        cell = self._my_cell(pid, pos)
+        err = self.mortgage_error(pid, pos)
+        if err:
+            raise GameError(err)
+        money = mortgage_value(cell["price"])
+        self.mortgaged.add(pos)
+        self.money[pid] += money
+        self._say(f"{self._name(pid)} закладає {cell['name']} (+{money} $).")
+
+    def redeem(self, pid, pos):
+        cell = self._my_cell(pid, pos)
+        if pos not in self.mortgaged:
+            raise GameError("Клітинка не в заставі")
+        cost = redeem_cost(cell["price"])
+        if self.money[pid] < cost:
+            raise GameError(f"Не вистачає грошей: потрібно {cost} $")
+        self.mortgaged.discard(pos)
+        self.money[pid] -= cost
+        self._say(f"{self._name(pid)} викуповує {cell['name']} (−{cost} $).")
+
     def end_turn(self, pid):
         self._require_turn(pid, PH_END)
         self._next_turn()
@@ -561,7 +723,15 @@ class Room:
     # ---------- кінець гри ----------
 
     def capital(self, pid):
-        return self.money[pid] + sum(self._cell(pos)["price"] for pos, o in self.owner.items() if o == pid)
+        """Гроші + вартість майна. Клітинка в заставі — за ціною мінус борг банку."""
+        total = self.money[pid]
+        for pos, o in self.owner.items():
+            if o != pid:
+                continue
+            cell = self._cell(pos)
+            total += cell["price"] - (mortgage_value(cell["price"]) if pos in self.mortgaged else 0)
+            total += cell.get("step", 0) * self.level.get(pos, 0)
+        return total
 
     def _finish(self):
         self.status = FINISHED
@@ -617,6 +787,9 @@ class Room:
             "check_fee": CHECK_EXIT_FEE,
             "check_attempts": CHECK_MAX_ATTEMPTS,
             "result": self.result or None,
+            "level": {str(pos): lvl for pos, lvl in self.level.items()},
+            "mortgaged": sorted(self.mortgaged),
+            "licenses": dict(self.licenses) if self.licenses is not None else None,
         }
 
 
@@ -714,14 +887,19 @@ class RoomManager:
             player.connected = value
             return room
 
-    def act(self, code, player_id, action):
-        """Дія гравця під час партії: roll, pay_check, buy, decline, end_turn."""
-        actions = {"roll", "pay_check", "buy", "decline", "end_turn"}
-        if action not in actions:
-            raise GameError("Невідома дія")
+    SIMPLE_ACTIONS = {"roll", "pay_check", "buy", "decline", "end_turn"}
+    CELL_ACTIONS = {"build", "sell", "mortgage", "redeem"}   # потрібен номер клітинки
+
+    def act(self, code, player_id, action, pos=None):
+        """Дія гравця під час партії."""
         with self._lock:
             room = self._get(code)
-            getattr(room, action)(player_id)
+            if action in self.SIMPLE_ACTIONS:
+                getattr(room, action)(player_id)
+            elif action in self.CELL_ACTIONS:
+                getattr(room, action)(player_id, pos)
+            else:
+                raise GameError("Невідома дія")
             return room
 
     def tick(self, now=None):
