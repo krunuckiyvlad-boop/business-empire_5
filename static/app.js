@@ -110,14 +110,15 @@
   };
   // ---------- Теми оформлення ----------
   const THEMES = [
-    ["classic", "🟩 Класична", "#0f5a36"],
-    ["night", "🌙 Нічна", "#1e2350"],
-    ["sea", "🌊 Море", "#0e5a7c"],
+    ["table", "🪵 Ігровий стіл", "#6e4425"],
+    ["city", "🌃 Нічне місто", "#111a45"],
+    ["casino", "🎰 Казино", "#062b1c"],
   ];
-  function currentTheme() { return store.get("be-theme") || "classic"; }
+  const OLD_THEMES = { classic: "table", night: "city", sea: "casino" };
+  function currentTheme() { const t = store.get("be-theme") || "table"; return OLD_THEMES[t] || t; }
   function applyTheme(name) {
     const theme = THEMES.find((t) => t[0] === name) || THEMES[0];
-    if (theme[0] === "classic") delete document.documentElement.dataset.theme;
+    if (theme[0] === "table") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme[0];
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme[2]);
@@ -408,6 +409,23 @@
         } else if (badge) {
           badge.remove();
         }
+        // Об'ємні будиночки (видно в 3D на ноутбуці)
+        let bld = c.querySelector(".bld");
+        const bkey = lv ? board.levels[lv - 1] : "";
+        if (bld && bld.dataset.k !== bkey) { bld.remove(); bld = null; }
+        if (lv && !bld) {
+          bld = document.createElement("span");
+          bld.className = "bld";
+          bld.dataset.k = bkey;
+          const items = bkey === "corporation" ? ["🏢"] : Array(lv).fill("🏠");
+          items.forEach((e) => {
+            const h = document.createElement("i");
+            h.className = "house" + (bkey === "corporation" ? " tower" : "");
+            h.textContent = e;
+            bld.appendChild(h);
+          });
+          c.appendChild(bld);
+        }
         c.classList.toggle("mortgaged", c.dataset.pos in mortgaged);
       });
       const current = room.game && room.game.current;
@@ -420,6 +438,7 @@
         const dot = document.createElement("span");
         dot.className = "token" + (id === current ? " current" : "") + (moving.includes(id) ? " moving" : "");
         dot.style.background = p.color;
+        dot.style.setProperty("--pc", p.color);
         dot.title = p.name;
         cellEl.appendChild(dot);
       });
@@ -545,6 +564,20 @@
     const STEP_MS = 350;
     const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    // Слід ходу: клітинки, якими пройшла фішка, на мить підсвічуються її кольором
+    function leaveTrail(room, id, pos) {
+      if (!pos) return;
+      const c = document.querySelector('#board .cell[data-pos="' + pos + '"]');
+      const p = room.players.find((x) => x.id === id);
+      if (!c || !p) return;
+      c.style.setProperty("--trail", p.color);
+      c.classList.remove("trail");
+      void c.offsetWidth;
+      c.classList.add("trail");
+      clearTimeout(c._trailT);
+      c._trailT = setTimeout(() => c.classList.remove("trail"), 1600);
+    }
+
     function animateMoves(room) {
       const game = room.game;
       if (!game) { placeTokens(room); return; }
@@ -575,7 +608,11 @@
         k += 1;
         movingIds.forEach((id) => {
           const p = paths[id];
-          if (k <= p.steps) shownPos[id] = (p.from - 1 + k) % size + 1;
+          if (k <= p.steps) {
+            shownPos[id] = (p.from - 1 + k) % size + 1;
+            leaveTrail(room, id, k === 1 ? p.from : null);
+            leaveTrail(room, id, shownPos[id]);
+          }
         });
         const done = k >= maxSteps;
         placeTokens(latestRoom, shownPos, done ? [] : movingIds);
@@ -795,6 +832,34 @@
         });
         box.appendChild(die);
       });
+    }
+
+    // 3D-кубик: шість граней, випале число — зверху
+    function pipFace(v, cls) {
+      const f = document.createElement("span");
+      f.className = "face " + cls;
+      (PIPS[v] || []).forEach((area) => {
+        const pip = document.createElement("span");
+        pip.className = "pip";
+        pip.style.gridArea = area;
+        f.appendChild(pip);
+      });
+      return f;
+    }
+    function makeCube(v, animate, i) {
+      const wrap = document.createElement("div");
+      wrap.className = "die3" + (animate ? " rolling" : "");
+      wrap.style.setProperty("--dz", (i ? 14 : -18) + "deg");
+      wrap.style.animationDelay = i ? "0.08s" : "0s";
+      const cube = document.createElement("div");
+      cube.className = "cube";
+      const rest = [1, 2, 3, 4, 5, 6].filter((x) => x !== v && x !== 7 - v);
+      cube.append(
+        pipFace(v, "f-top"), pipFace(7 - v, "f-bottom"),
+        pipFace(rest[0], "f-n"), pipFace(7 - rest[0], "f-s"),
+        pipFace(rest[1], "f-e"), pipFace(7 - rest[1], "f-w"));
+      wrap.appendChild(cube);
+      return wrap;
     }
 
     // ---------- Кнопки дій ----------
@@ -1602,9 +1667,71 @@
     $("deck-chance").addEventListener("click", () => openDeck("chance"));
 
     // Пласке поле або об'ємне (3D), як дошка на столі
+    // Повне 3D (крутиться поле, будиночки, 3D-кубики) — тільки на ноутбуці
+    const PRO_MQ = window.matchMedia("(min-width: 900px) and (min-height: 521px)");
+    function isPro3d() { return store.get("be-3d") !== false && PRO_MQ.matches && !reduceMotion; }
+    const cam = Object.assign({ rx: 42, rz: 0 }, store.get("be-cam") || {});
+    function applyCam(smooth) {
+      const b = $("board");
+      b.classList.toggle("cam-smooth", !!smooth);
+      b.style.setProperty("--rx", cam.rx + "deg");
+      b.style.setProperty("--rz", cam.rz + "deg");
+    }
+    function snapCam() {
+      cam.rz = Math.round(cam.rz / 90) * 90;
+      applyCam(true);
+      store.set("be-cam", cam);
+    }
+    (function setupCamera() {
+      const wrap = document.querySelector(".board-wrap");
+      const ctrl = document.createElement("div");
+      ctrl.className = "cam-ctrl";
+      [["⟲", "Повернути поле", () => { cam.rz -= 90; }],
+       ["⟳", "Повернути поле", () => { cam.rz += 90; }],
+       ["⤒", "Нахилити більше", () => { cam.rx = Math.min(62, cam.rx + 8); }],
+       ["⤓", "Нахилити менше", () => { cam.rx = Math.max(18, cam.rx - 8); }],
+       ["⌂", "Як було", () => { cam.rx = 42; cam.rz = 0; }]].forEach(([t, title, fn]) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = t; b.title = title;
+        b.addEventListener("click", () => { fn(); snapCam(); });
+        ctrl.appendChild(b);
+      });
+      const tip = document.createElement("p");
+      tip.className = "cam-tip";
+      tip.textContent = "🖱 Затисни й потягни поле, щоб покрутити";
+      wrap.append(ctrl, tip);
+      let drag = null, suppressClick = false;
+      wrap.addEventListener("pointerdown", (e) => {
+        if (!isPro3d() || e.button !== 0 || e.target.closest(".cam-ctrl, .tap-hint")) return;
+        drag = { x: e.clientX, y: e.clientY, rx: cam.rx, rz: cam.rz, moved: false, id: e.pointerId };
+      });
+      wrap.addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        if (!drag.moved) { drag.moved = true; wrap.classList.add("dragging"); try { wrap.setPointerCapture(e.pointerId); } catch (err) {} }
+        cam.rz = drag.rz + dx * 0.35;
+        cam.rx = Math.max(18, Math.min(62, drag.rx - dy * 0.2));
+        applyCam(false);
+      });
+      const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (drag.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 50); snapCam(); }
+        wrap.classList.remove("dragging");
+        drag = null;
+      };
+      wrap.addEventListener("pointerup", end);
+      wrap.addEventListener("pointercancel", end);
+      wrap.addEventListener("click", (e) => {
+        if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
+      }, true);
+      applyCam(false);
+    })();
     function applyView() {
       const is3d = store.get("be-3d") !== false;
       document.querySelector(".board-wrap").classList.toggle("is-3d", is3d);
+      document.querySelector(".board-wrap").classList.toggle("pro3d", isPro3d());
+      if (latestRoom && latestRoom.game) { lastDiceKey = ""; renderDice(latestRoom.game); }
       $("view-btn").textContent = is3d ? "▦ 2D" : "🧊 3D";
       $("view-btn").title = is3d ? "Зробити поле пласким" : "Зробити поле об'ємним";
     }
@@ -1612,6 +1739,7 @@
       store.set("be-3d", store.get("be-3d") === false);
       applyView();
     });
+    if (PRO_MQ.addEventListener) PRO_MQ.addEventListener("change", applyView);
     applyView();
     function applySound() {
       $("sound-btn").textContent = Sound.on ? "🔊" : "🔇";
