@@ -114,6 +114,7 @@
           <div id="board" class="board" aria-label="Ігрове поле">
             <div id="board-center" class="board-center">
               <p class="logo">BUSINESS<br>EMPIRE</p>
+              <div id="dice" class="dice-pair small" aria-label="Кубики"></div>
               <p id="turn-info" class="turn-pill"></p>
               <p id="round-info" class="round-info"></p>
             </div>
@@ -125,16 +126,28 @@
         </div>
 
         <div class="side">
+          <div id="result-card" class="card result" hidden>
+            <h2 id="result-title"></h2>
+            <ol id="result-list" class="players numbered"></ol>
+            <a class="button" href="/lobby">Нова гра</a>
+          </div>
+
           <div class="card">
             <h2>Гравці <span class="muted">· по черзі</span></h2>
             <ol id="turn-order" class="players numbered"></ol>
             <p id="play-summary" class="hint small"></p>
           </div>
 
+          <div class="card">
+            <h2>Що відбувається</h2>
+            <ul id="game-log" class="game-log"></ul>
+          </div>
+
           <div id="action-bar" class="action-bar">
             <div class="action-inner">
-              <button id="main-action" class="button gold" type="button" disabled>🎲 Кинути кубики</button>
               <p id="action-note" class="action-note"></p>
+              <div id="actions" class="actions"></div>
+              <p id="action-error" class="action-error" role="alert"></p>
             </div>
           </div>
         </div>
