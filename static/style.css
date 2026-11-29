@@ -315,7 +315,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   padding-bottom: 1px;
   pointer-events: none;
 }
-/* Фішка: кругла, з білою обвідкою і тінню */
+/* Фішка: кругла, з білою обвідкою, відблиском і тінню */
 .token {
   display: grid;
   place-items: center;
@@ -325,9 +325,10 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   border: 2px solid #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35);
   color: #fff;
-  font-size: 0;
+  font-size: 0;            /* на телефоні літеру не видно — фішка замала */
   font-weight: 800;
   line-height: 1;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
 }
 .token.current {
   animation: pulse 1.1s ease-in-out infinite;
@@ -567,6 +568,57 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .toast.hide { opacity: 0; transform: translateY(-8px); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 
+/* ---------- Розширення і застава ---------- */
+.cell .lvl {
+  position: absolute;
+  top: 24%;
+  left: 1px;
+  z-index: 1;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--gold);
+  font-size: clamp(7px, 2.2vw, 11px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+}
+.cell .lvl.corp { background: var(--gold); color: var(--ink); }
+.cell.mortgaged .icon { filter: grayscale(1); opacity: 0.45; }
+.cell.mortgaged::before {
+  content: "🔒";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  font-size: clamp(9px, 2.8vw, 15px);
+}
+.licenses-info { margin: 0; color: #d8eadf; font-size: clamp(10px, 2.7vw, 13px); }
+
+.sheet-actions { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
+.sheet-actions:empty { display: none; }
+.sheet-actions .why { margin: -4px 0 2px; font-size: 0.85rem; color: var(--ink-soft); text-align: center; }
+.sheet-actions .button { min-height: 50px; font-size: 1rem; }
+
+.props { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.props li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--paper-line);
+  border-left: 6px solid var(--g, var(--wood));
+  cursor: pointer;
+}
+.props li:active { transform: scale(0.98); }
+.props .p-name { flex: 1 1 auto; font-weight: 500; overflow-wrap: anywhere; }
+.props .p-level { font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.props li.can-build { background: #fffaf0; border-color: var(--gold); border-left-color: var(--g, var(--gold)); }
+.props li.is-mortgaged { opacity: 0.6; }
+
 /* ---------- Розкладка гри: телефон і ноутбук ---------- */
 .play { display: flex; flex-direction: column; gap: 14px; }
 .side { display: flex; flex-direction: column; gap: 14px; }
@@ -587,6 +639,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .cell .icon { font-size: clamp(16px, 1.9vw, 26px); margin: 4px 0 0; }
   .cell .num { display: block; font-size: 11px; font-weight: 700; color: var(--ink-soft); line-height: 1; margin-top: 3px; }
   .cell .stripe { font-size: 11px; }
+  .cell .lvl { font-size: 12px; padding: 1px 4px; }
   .token { width: 28px; height: 28px; font-size: 14px; border-width: 2px; }
   .tap-hint { font-size: 0.95rem; }
   .sheet { align-items: center; justify-content: flex-end; padding-right: 40px; }
