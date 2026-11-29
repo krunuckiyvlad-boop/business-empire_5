@@ -17,10 +17,11 @@ import sqlite3
 import threading
 import time
 
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
 from flask_socketio import SocketIO, emit
 from flask_socketio import join_room as sio_join_room
 from flask_socketio import leave_room as sio_leave_room
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from game import MODES, LobbyError, Room, RoomManager, board_data, is_valid_room_code
 
@@ -46,6 +47,8 @@ class Config:
         if os.environ.get("CORS_ORIGINS")
         else None
     )
+    # Код підтвердження сайту з Google Search Console (необов'язково)
+    GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
     TESTING = False
 
 
@@ -260,6 +263,16 @@ def on_start_game(data):
     return _ok()
 
 
+@socketio.on("rematch")
+@lobby_action
+def on_rematch(data):
+    """«Зіграти ще раз» після фіналу."""
+    code, player_id = _current()
+    room = rooms.rematch(code, player_id)
+    _broadcast(room)
+    return _ok()
+
+
 @socketio.on("game_action")
 @lobby_action
 def on_game_action(data):
@@ -329,6 +342,33 @@ def register_routes(app):
             abort(404)
         return jsonify(board_data(mode))
 
+    # ---------- Застосунок на телефоні і пошук у Google ----------
+
+    @app.context_processor
+    def seo_settings():
+        return {"google_verification": app.config.get("GOOGLE_SITE_VERIFICATION", "")}
+
+    @app.get("/sw.js")
+    def service_worker():
+        """Службовий файл застосунку має лежати в корені сайту."""
+        resp = send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    @app.get("/robots.txt")
+    def robots():
+        base = request.url_root.rstrip("/")
+        text = f"User-agent: *\nAllow: /\nDisallow: /game/\nDisallow: /api/\nSitemap: {base}/sitemap.xml\n"
+        return Response(text, mimetype="text/plain")
+
+    @app.get("/sitemap.xml")
+    def sitemap():
+        base = request.url_root.rstrip("/")
+        urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in ("/", "/lobby"))
+        xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + "</urlset>")
+        return Response(xml, mimetype="application/xml")
+
     @app.get("/health")
     def health():
         """Перевірка для Render: сервер живий."""
@@ -340,6 +380,8 @@ def register_routes(app):
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+    # Render стоїть перед сервером як проксі: беремо від нього https і адресу сайту
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     register_routes(app)
     socketio.init_app(
         app,
