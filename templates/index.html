@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page == 'game' %}Кімната {{ room_code }} — {% elif page == 'lobby' %}Лобі — {% endif %}BUSINESS EMPIRE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-page="{{ page }}" data-room="{{ room_code or '' }}">
+  <main class="page">
+    {% if page == 'home' %}
+      <h1>BUSINESS EMPIRE</h1>
+      <p>Будуй свою бізнес-імперію разом із друзями.</p>
+      <a class="button" href="{{ url_for('lobby') }}">Грати</a>
+
+    {% elif page == 'lobby' %}
+      <h1>Лобі</h1>
+      <section class="card">
+        <h2>Створити кімнату</h2>
+        <p class="hint">З'явиться на наступному етапі.</p>
+      </section>
+      <section class="card">
+        <h2>Приєднатися за кодом</h2>
+        <p class="hint">З'явиться на наступному етапі.</p>
+      </section>
+
+    {% elif page == 'game' %}
+      <header>Кімната <strong>{{ room_code }}</strong></header>
+      <div id="board" class="board" aria-label="Ігрове поле"></div>
+      <section class="card">
+        <p class="hint">З'явиться на наступному етапі.</p>
+      </section>
+    {% endif %}
+
+    <p class="status" id="connection-status">Підключення…</p>
+  </main>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
