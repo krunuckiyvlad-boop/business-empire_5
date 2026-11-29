@@ -28,7 +28,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
   <script>
     // Тема оформлення — одразу, щоб сторінка не блимала
-    try { var t = JSON.parse(localStorage.getItem("be-theme")); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+    try { var t = JSON.parse(localStorage.getItem("be-theme")); var old = { classic: "", table: "", night: "city", sea: "casino" }; if (t in old) t = old[t]; if (t) document.documentElement.dataset.theme = t; } catch (e) {}
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -62,9 +62,9 @@
       <section class="card theme-pick">
         <h2>🎨 Вигляд гри</h2>
         <div class="swatches">
-          <button class="swatch" type="button" data-theme="classic"><span class="sw"></span>Класична</button>
-          <button class="swatch" type="button" data-theme="night"><span class="sw"></span>Нічна</button>
-          <button class="swatch" type="button" data-theme="sea"><span class="sw"></span>Море</button>
+          <button class="swatch" type="button" data-theme="table"><span class="sw"></span>Ігровий стіл</button>
+          <button class="swatch" type="button" data-theme="city"><span class="sw"></span>Нічне місто</button>
+          <button class="swatch" type="button" data-theme="casino"><span class="sw"></span>Казино</button>
         </div>
       </section>
       <section class="card how">
@@ -82,9 +82,9 @@
       <section class="card theme-pick">
         <h2>🎨 Вигляд гри</h2>
         <div class="swatches">
-          <button class="swatch" type="button" data-theme="classic"><span class="sw"></span>Класична</button>
-          <button class="swatch" type="button" data-theme="night"><span class="sw"></span>Нічна</button>
-          <button class="swatch" type="button" data-theme="sea"><span class="sw"></span>Море</button>
+          <button class="swatch" type="button" data-theme="table"><span class="sw"></span>Ігровий стіл</button>
+          <button class="swatch" type="button" data-theme="city"><span class="sw"></span>Нічне місто</button>
+          <button class="swatch" type="button" data-theme="casino"><span class="sw"></span>Казино</button>
         </div>
       </section>
 
