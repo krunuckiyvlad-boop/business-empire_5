@@ -254,12 +254,15 @@
           stripe.style.background = g.color;
           stripe.textContent = g.symbol;
         }
-        const label = document.createElement("span");
-        label.className = "label";
-        label.textContent = cell.type === "business" ? String(cell.pos) : (SPECIAL[cell.type] || "");
+        const icon = document.createElement("span");
+        icon.className = "icon";
+        icon.textContent = cell.icon || SPECIAL[cell.type] || "";
+        const num = document.createElement("span");
+        num.className = "num";
+        num.textContent = String(cell.pos);
         const tokens = document.createElement("span");
         tokens.className = "tokens";
-        btn.append(stripe, label, tokens);
+        btn.append(stripe, icon, num, tokens);
         btn.addEventListener("click", () => openCell(cell.pos));
         el.appendChild(btn);
       });
@@ -361,7 +364,7 @@
       sheet.dataset.pos = String(pos);
       const table = $("sheet-table");
       table.textContent = "";
-      $("sheet-title").textContent = cell.name;
+      $("sheet-title").textContent = (cell.icon ? cell.icon + " " : "") + cell.name;
       $("sheet-note").textContent = "";
       const stripe = $("sheet-stripe");
       stripe.style.background = cell.group ? board.groups[cell.group].color : "var(--wood)";
