@@ -55,6 +55,62 @@
 
   function show(el, visible) { if (el) el.hidden = !visible; }
 
+  // ---------- Звуки (створюються в браузері, без файлів) ----------
+  const Sound = {
+    on: store.get("be-sound") !== false,
+    ctx: null,
+    ready() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { this.ctx = new AC(); } catch (e) { return null; }
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      return this.ctx;
+    },
+    tone(freq, start, dur, type, vol) {
+      const c = this.ctx;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(freq, c.currentTime + start);
+      g.gain.setValueAtTime(0.0001, c.currentTime + start);
+      g.gain.exponentialRampToValueAtTime(vol || 0.15, c.currentTime + start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
+      o.connect(g).connect(c.destination);
+      o.start(c.currentTime + start);
+      o.stop(c.currentTime + start + dur + 0.05);
+    },
+    click(start, vol) {
+      const c = this.ctx;
+      const len = Math.floor(c.sampleRate * 0.03);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = 1800 + Math.random() * 1200;
+      const g = c.createGain();
+      g.gain.value = vol || 0.5;
+      src.connect(f).connect(g).connect(c.destination);
+      src.start(c.currentTime + start);
+    },
+    play(name) {
+      if (!this.on || !this.ready()) return;
+      try {
+        if (name === "dice") [0, 0.08, 0.17, 0.27, 0.4, 0.52].forEach((t, i) => this.click(t, 0.6 - i * 0.07));
+        else if (name === "coin") { this.tone(988, 0, 0.09, "square", 0.06); this.tone(1319, 0.08, 0.3, "square", 0.06); }
+        else if (name === "pay") { this.tone(392, 0, 0.12, "triangle", 0.12); this.tone(294, 0.1, 0.22, "triangle", 0.12); }
+        else if (name === "turn") [523, 659, 784].forEach((f, i) => this.tone(f, i * 0.11, 0.35, "sine", 0.14));
+        else if (name === "card") { this.click(0, 0.35); this.tone(660, 0.05, 0.12, "sine", 0.08); this.tone(880, 0.13, 0.18, "sine", 0.08); }
+      } catch (e) { /* звук не обов'язковий */ }
+    },
+  };
+  // Браузер дозволяє звук лише після першого дотику
+  document.addEventListener("pointerdown", () => Sound.ready(), { once: true });
+
   // ---------- Сторінка лобі ----------
   if (page === "lobby") {
     const nameInput = $("create-name");
@@ -76,7 +132,8 @@
         input.value = String(value);
         input.checked = i === 0;
         const span = document.createElement("span");
-        span.textContent = String(value);
+        span.className = "cap-bill";
+        span.textContent = "💵 " + value + " $";
         const small = document.createElement("small");
         small.textContent = label;
         span.appendChild(small);
@@ -207,6 +264,7 @@
     };
     const LEVEL_LABELS = { expansion_1: "Розширення 1", expansion_2: "Розширення 2", corporation: "Corporation" };
     const LEVEL_SHORT = { expansion_1: "Р1", expansion_2: "Р2", corporation: "★" };
+    const CORNER_LABELS = { start: "СТАРТ", check: "ПЕРЕВІРКА", forum: "ФОРУМ", go_to_check: "НА ПЕРЕВІРКУ" };
     let board = null;          // дані поля з сервера
     let latestRoom = null;     // останній стан кімнати для поля
 
@@ -234,6 +292,7 @@
       el.querySelectorAll(".cell").forEach((c) => c.remove());
       const side = board.size / 4 + 1;
       el.style.setProperty("--side", side);
+      el.style.setProperty("--inner", side - 2);
       const center = $("board-center");
       center.style.gridRow = "2 / " + side;
       center.style.gridColumn = "2 / " + side;
@@ -266,7 +325,27 @@
         num.textContent = String(cell.pos);
         const tokens = document.createElement("span");
         tokens.className = "tokens";
-        btn.append(stripe, icon, num, tokens);
+        btn.append(stripe, icon);
+        if (CORNER_LABELS[cell.type]) {
+          btn.classList.add("corner");
+          const label = document.createElement("span");
+          label.className = "corner-label";
+          label.textContent = CORNER_LABELS[cell.type];
+          btn.appendChild(label);
+        } else {
+          // Назва й ціна — видно на ноутбуці
+          const cname = document.createElement("span");
+          cname.className = "cname";
+          cname.textContent = cell.name;
+          btn.appendChild(cname);
+          if (cell.price || cell.amount) {
+            const cprice = document.createElement("span");
+            cprice.className = "cprice";
+            cprice.textContent = (cell.price || cell.amount) + CUR;
+            btn.appendChild(cprice);
+          }
+        }
+        btn.append(num, tokens);
         btn.addEventListener("click", () => openCell(cell.pos));
         el.appendChild(btn);
       });
@@ -510,6 +589,7 @@
       }
       if (myTurn && !wasMyTurn && room.status === "playing") {
         toast("🎲 Твій хід!", "big");
+        Sound.play("turn");
         if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
       }
       wasMyTurn = myTurn;
@@ -577,7 +657,10 @@
       coin.className = "coin";
       coin.textContent = "$";
       wallet.append(coin, document.createTextNode(value + CUR));
-      if (walletShown !== undefined && walletShown !== value) wallet.appendChild(deltaEl(value - walletShown));
+      if (walletShown !== undefined && walletShown !== value) {
+        wallet.appendChild(deltaEl(value - walletShown));
+        Sound.play(value > walletShown ? "coin" : "pay");
+      }
       walletShown = value;
       const cards = activeCards(game, me);
       show(cardsBox, cards.length > 0);
@@ -649,6 +732,7 @@
       $("card-pop-who").textContent = who ? (who.id === me ? "Твоя картка" : "Картка для " + who.name) : "";
       document.querySelector("#card-pop .game-card").classList.toggle("event", c.deck === "event");
       show($("card-pop"), true);
+      Sound.play("card");
       if (cardTimer) clearTimeout(cardTimer);
       cardTimer = setTimeout(() => show($("card-pop"), false), 4500);
     }
@@ -669,6 +753,7 @@
       if (key === lastDiceKey) return;
       const animate = lastDiceKey !== "";
       lastDiceKey = key;
+      if (animate) Sound.play("dice");
       box.textContent = "";
       d.forEach((v) => {
         const die = document.createElement("div");
@@ -1409,6 +1494,30 @@
     $("trade-sheet").addEventListener("click", (e) => { if (e.target.id === "trade-sheet") closeTrade(); });
     $("card-pop").addEventListener("click", () => show($("card-pop"), false));
     $("deck-chance").addEventListener("click", () => openDeck("chance"));
+
+    // Пласке поле або об'ємне (3D), як дошка на столі
+    function applyView() {
+      const is3d = store.get("be-3d") !== false;
+      document.querySelector(".board-wrap").classList.toggle("is-3d", is3d);
+      $("view-btn").textContent = is3d ? "▦ 2D" : "🧊 3D";
+      $("view-btn").title = is3d ? "Зробити поле пласким" : "Зробити поле об'ємним";
+    }
+    $("view-btn").addEventListener("click", () => {
+      store.set("be-3d", store.get("be-3d") === false);
+      applyView();
+    });
+    applyView();
+    function applySound() {
+      $("sound-btn").textContent = Sound.on ? "🔊" : "🔇";
+      $("sound-btn").title = Sound.on ? "Вимкнути звук" : "Увімкнути звук";
+    }
+    $("sound-btn").addEventListener("click", () => {
+      Sound.on = !Sound.on;
+      store.set("be-sound", Sound.on);
+      applySound();
+      if (Sound.on) Sound.play("coin");
+    });
+    applySound();
     $("deck-event").addEventListener("click", () => openDeck("event"));
     $("resign-btn").addEventListener("click", () => {
       if (window.confirm("Вийти з гри? Ти станеш банкрутом, а твої фірми повернуться в банк.")) doAction("resign");
@@ -1496,6 +1605,33 @@
       store.del(sessionKey(roomCode));
       window.location.href = "/lobby";
     });
+  }
+
+  // ---------- Застосунок на телефоні ----------
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  }
+  const installBtn = $("install-btn");
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+  if (installBtn && !standalone) {
+    let installEvent = null;
+    // Android і комп'ютер (Chrome, Edge): браузер сам пропонує встановлення
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      installEvent = e;
+      show(installBtn, true);
+    });
+    installBtn.addEventListener("click", async () => {
+      if (!installEvent) return;
+      installEvent.prompt();
+      await installEvent.userChoice;
+      installEvent = null;
+      show(installBtn, false);
+    });
+    window.addEventListener("appinstalled", () => show(installBtn, false));
+    // iPhone: встановлення лише через «Поділитися» → «На екран „Додому“»
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (ios) show($("ios-hint"), true);
   }
 
   window.BE = { socket, page, roomCode };
