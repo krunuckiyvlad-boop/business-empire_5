@@ -535,7 +535,7 @@
       return btn;
     }
 
-    // Аукціон: бачать і роблять ставки всі гравці
+    // Аукціон: ставки роблять усі, крім того, хто відмовився купувати
     function renderAuction(room, game) {
       const a = game.auction;
       const cell = board.cells[a.pos - 1];
@@ -552,12 +552,16 @@
       const leader = a.leader && room.players.find((p) => p.id === a.leader);
       bid.textContent = leader
         ? a.price + CUR + " — " + (leader.id === me ? "твоя ставка" : leader.name)
-        : "Ставок ще немає";
+        : "Старт: " + a.start + CUR + " · ставок ще немає";
       const left = document.createElement("span");
       left.className = "js-left";
       box.append(title, bid, document.createTextNode("⏱ "), left);
       note.appendChild(box);
 
+      if (a.decliner === me) {
+        addAction("Ти відмовився купувати — ставки роблять інші", "waiting", null, true);
+        return;
+      }
       if (a.passed.includes(me)) {
         addAction("Ти сказав «пас» — чекаємо інших", "waiting", null, true);
         return;
@@ -566,10 +570,12 @@
         addAction("✓ Твоя ставка найвища", "waiting", null, true);
         return;
       }
-      game.bid_steps.forEach((step) => {
+      // Перша ставка — від стартової ціни, далі — підняти на 10 / 50 / 100
+      const steps = a.leader ? game.bid_steps : [0, 50, 100];
+      steps.forEach((step) => {
         const total = a.price + step;
-        addAction("+" + step + "\n= " + total + CUR, "gold bid-btn", () => send("bid", { step }),
-          game.money[me] < total);
+        const label = step ? "+" + step + "\n= " + total + CUR : "Ставка\n" + total + CUR;
+        addAction(label, "gold bid-btn", () => send("bid", { step }), game.money[me] < total);
       });
       addAction("Пас", "secondary bid-btn", "pass_bid");
     }
@@ -1256,7 +1262,7 @@
         $("share-link").select();
         btn.textContent = "Виділено — скопіюй вручну";
       }
-      setTimeout(() => { btn.textContent = "Копіювати посилання"; }, 2000);
+      setTimeout(() => { btn.textContent = "Копіювати посилання для друзів"; }, 2000);
     });
 
     $("start-btn").addEventListener("click", async () => {
