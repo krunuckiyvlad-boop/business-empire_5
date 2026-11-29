@@ -128,13 +128,121 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; }
 .error { color: var(--error); margin: 8px 0 0; min-height: 1.2em; }
 .error:empty { min-height: 0; margin: 0; }
 
-/* Поле гри. Розмітку на телефоні погоджуємо на етапі 4. */
+/* ---------- Поле ---------- */
 .board {
+  --side: 11;
+  display: grid;
+  grid-template-columns: repeat(var(--side), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--side), minmax(0, 1fr));
+  gap: 2px;
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: var(--surface);
+  padding: 2px;
+  background: var(--line);
   border-radius: var(--radius);
+  overflow: hidden;
 }
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cell .stripe {
+  width: 100%;
+  height: 26%;
+  flex: none;
+  font-size: clamp(6px, 1.6vw, 9px);
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell .label {
+  font-size: clamp(8px, 2.4vw, 12px);
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+.cell-start, .cell-check, .cell-forum, .cell-go_to_check { background: #334155; }
+.cell-start .label, .cell-go_to_check .label { color: var(--accent); }
+.cell-chance .label, .cell-event .label { color: #a5b4fc; }
+.cell-tax .label, .cell-fine .label { color: var(--error); }
+.cell .tokens {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1px;
+  margin-top: auto;
+  padding-bottom: 2px;
+}
+.token {
+  width: clamp(5px, 1.8vw, 9px);
+  height: clamp(5px, 1.8vw, 9px);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+.token.current { box-shadow: 0 0 0 2px var(--accent); }
+
+.board-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg);
+  border-radius: 6px;
+  text-align: center;
+  padding: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.logo { margin: 0; font-weight: 800; letter-spacing: 0.08em; font-size: clamp(14px, 5vw, 24px); line-height: 1.05; color: var(--accent); }
+.turn-info { margin: 0; font-weight: 700; font-size: clamp(13px, 3.8vw, 18px); }
+.small { font-size: 0.85rem; }
+
+.players li.is-turn { outline: 2px solid var(--accent); }
+.money { font-weight: 700; color: var(--ok); white-space: nowrap; }
+
+/* ---------- Картка клітинки ---------- */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet-body {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  padding: 0 16px 16px;
+}
+.sheet-stripe { height: 10px; margin: 0 -16px 14px; border-radius: 16px 16px 0 0; }
+.sheet-body h2 { margin-bottom: 4px; }
+.sheet-body .hint { margin-bottom: 10px; }
+.rents { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.rents th, .rents td { padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.rents th { text-align: left; font-weight: 400; color: var(--muted); }
+.rents td { text-align: right; font-weight: 700; white-space: nowrap; }
 
 .status { color: var(--muted); font-size: 0.9rem; text-align: center; }
 .status.online { color: var(--ok); }
