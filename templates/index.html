@@ -65,3 +65,111 @@
         <h2>Є код від друга?</h2>
         <label class="field">
           <span>Код кімнати</span>
+          <input id="join-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Наприклад, K7MX2Q">
+        </label>
+        <button id="join-go" class="button secondary" type="button">Увійти за кодом</button>
+        <p id="join-error" class="error" role="alert"></p>
+      </section>
+
+    {% elif page == 'game' %}
+      <!-- Вхід у кімнату за посиланням -->
+      <section id="join-view" class="card" hidden>
+        <h1>Кімната <span class="code">{{ room_code }}</span></h1>
+        <p id="join-summary" class="hint"></p>
+        <label class="field" style="margin-top:14px">
+          <span>Твоє ім'я</span>
+          <input id="join-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Наприклад, Оля">
+        </label>
+        <button id="join-btn" class="button" type="button">Увійти в кімнату</button>
+        <p id="join-room-error" class="error" role="alert"></p>
+      </section>
+
+      <!-- Очікування гравців -->
+      <section id="wait-view" class="view" hidden>
+        <h1 class="on-felt">Чекаємо гравців</h1>
+        <div class="card">
+          <p class="hint center">Код кімнати</p>
+          <p class="code big">{{ room_code }}</p>
+          <button id="share-btn" class="button gold" type="button">Копіювати посилання для друзів</button>
+          <label class="field" style="margin:12px 0 0">
+            <span>або надішли це посилання</span>
+            <input id="share-link" type="text" readonly>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Гравці <span id="players-count" class="muted"></span></h2>
+          <ul id="players" class="players"></ul>
+          <p id="room-summary" class="hint"></p>
+        </div>
+
+        <p id="wait-hint" class="hint light center"></p>
+        <p id="wait-error" class="error" role="alert"></p>
+        <button id="leave-btn" class="button ghost" type="button">Вийти з кімнати</button>
+      </section>
+
+      <!-- Гра -->
+      <section id="play-view" class="play" hidden>
+        <div class="board-wrap">
+          <div id="board" class="board" aria-label="Ігрове поле">
+            <div id="board-center" class="board-center">
+              <p class="logo">BUSINESS<br>EMPIRE</p>
+              <p id="turn-info" class="turn-pill"></p>
+              <p id="round-info" class="round-info"></p>
+            </div>
+          </div>
+          <div id="tap-hint" class="tap-hint" hidden>
+            👆 Торкнись будь-якої клітинки, щоб побачити ціну й оренду
+            <button id="tap-hint-close" type="button" aria-label="Закрити підказку">×</button>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="card">
+            <h2>Гравці <span class="muted">· по черзі</span></h2>
+            <ol id="turn-order" class="players numbered"></ol>
+            <p id="play-summary" class="hint small"></p>
+          </div>
+
+          <div id="action-bar" class="action-bar">
+            <div class="action-inner">
+              <button id="main-action" class="button gold" type="button" disabled>🎲 Кинути кубики</button>
+              <p id="action-note" class="action-note"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Картка клітинки -->
+      <div id="cell-sheet" class="sheet" hidden>
+        <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+          <div id="sheet-stripe" class="sheet-stripe"><h2 id="sheet-title"></h2></div>
+          <p id="sheet-sub" class="hint"></p>
+          <table id="sheet-table" class="rents"></table>
+          <p id="sheet-note" class="hint"></p>
+          <p id="sheet-here" class="hint"></p>
+          <button id="sheet-close" class="button secondary" type="button">Зрозуміло</button>
+        </div>
+      </div>
+
+      <!-- Помилка -->
+      <section id="error-view" class="card" hidden>
+        <h1>Кімната {{ room_code }}</h1>
+        <p id="error-text" class="error"></p>
+        <a class="button" href="{{ url_for('lobby') }}" style="margin-top:14px">До лобі</a>
+      </section>
+
+      <!-- Кнопка «Почати» для того, хто створив кімнату -->
+      <div id="start-bar" class="action-bar" hidden>
+        <div class="action-inner">
+          <button id="start-btn" class="button" type="button">Почати гру</button>
+        </div>
+      </div>
+    {% endif %}
+
+    <p class="status" id="connection-status">Підключення…</p>
+  </main>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
