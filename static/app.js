@@ -279,7 +279,7 @@
       // Власники клітинок: кутик кольору власника
       const owners = (room.game && room.game.owner) || {};
       const levels = (room.game && room.game.level) || {};
-      const mortgaged = (room.game && room.game.mortgaged) || [];
+      const mortgaged = (room.game && room.game.mortgaged) || {};
       document.querySelectorAll("#board .cell").forEach((c) => {
         const ownerId = owners[c.dataset.pos];
         const p = ownerId && room.players.find((x) => x.id === ownerId);
@@ -300,10 +300,11 @@
         } else if (badge) {
           badge.remove();
         }
-        c.classList.toggle("mortgaged", mortgaged.includes(Number(c.dataset.pos)));
+        c.classList.toggle("mortgaged", c.dataset.pos in mortgaged);
       });
       const current = room.game && room.game.current;
-      room.turn_order.forEach((id) => {
+      const out = (room.game && room.game.out) || [];
+      room.turn_order.filter((id) => !out.includes(id)).forEach((id) => {
         const p = room.players.find((x) => x.id === id);
         const pos = positions[id] || 1;
         const cellEl = document.querySelector('#board .cell[data-pos="' + pos + '"] .tokens');
@@ -363,6 +364,28 @@
         const p = room.players.find((x) => x.id === id);
         if (!p) return;
         const li = playerItem(p, room);
+        if ((game.out || []).includes(id)) {
+          li.classList.add("is-out");
+          const t = document.createElement("span");
+          t.className = "tag bad";
+          t.textContent = "💀 банкрут";
+          li.appendChild(t);
+          list.appendChild(li);
+          return;
+        }
+        const held = (game.held || {})[id] || {};
+        const extraTags = [];
+        if (held.c_pass) extraTags.push(["🎫 пропуск", "tag good"]);
+        if (held.c_discount) extraTags.push(["🏷 −50%", "tag good"]);
+        if ((game.rent_mod || {})[id] > 1) extraTags.push(["📈 оренда +25%", "tag good"]);
+        if ((game.rent_mod || {})[id] < 1) extraTags.push(["📉 оренда −25%", "tag bad"]);
+        if ((game.debts || {})[id]) extraTags.push(["💸 борг", "tag bad"]);
+        extraTags.forEach(([text, cls]) => {
+          const t = document.createElement("span");
+          t.className = cls;
+          t.textContent = text;
+          li.appendChild(t);
+        });
         if (game.in_check && game.in_check[id] !== undefined) {
           const t = document.createElement("span");
           t.className = "tag";
@@ -397,6 +420,8 @@
 
       renderResult(room, game);
       renderMyProps(room, game, myTurn);
+      show($("resign-btn"), room.status === "playing" && !(game.out || []).includes(me));
+      showCard(room, game);
       const lic = $("licenses-info");
       show(lic, !!game.licenses && room.status === "playing");
       if (game.licenses) {
@@ -490,6 +515,25 @@
         if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
       }
       wasMyTurn = myTurn;
+    }
+
+    // ---------- Картка, яку витягнули ----------
+    let seenCard = null;
+    let cardTimer = null;
+    function showCard(room, game) {
+      const c = game.last_card;
+      const n = c ? c.n : 0;
+      if (seenCard === null) { seenCard = n; return; }   // старі картки після перезавантаження не показуємо
+      if (!c || n === seenCard) return;
+      seenCard = n;
+      const who = room.players.find((p) => p.id === c.pid);
+      $("card-pop-title").textContent = c.title;
+      $("card-pop-text").textContent = c.text;
+      $("card-pop-who").textContent = who ? (who.id === me ? "Твоя картка" : "Картка для " + who.name) : "";
+      document.querySelector("#card-pop .game-card").classList.toggle("event", c.deck === "event");
+      show($("card-pop"), true);
+      if (cardTimer) clearTimeout(cardTimer);
+      cardTimer = setTimeout(() => show($("card-pop"), false), 4500);
     }
 
     // ---------- Кубики ----------
@@ -588,7 +632,35 @@
         note.textContent = "Гру завершено. Результати — у таблиці.";
         return;
       }
+      if ((game.out || []).includes(me)) {
+        note.textContent = "💀 Ти вибув з гри. Можеш дивитися, як грають інші.";
+        return;
+      }
       if (game.auction) { renderAuction(room, game); return; }
+      const debts = game.debts || {};
+      if (Object.keys(debts).length) {
+        if (debts[me]) {
+          note.textContent = "";
+          const box = document.createElement("span");
+          box.className = "debt-box";
+          box.textContent = "💸 Борг " + (-game.money[me]) + CUR + ". Заклади фірми або продай розширення в «Мої бізнеси».";
+          if (debts[me].seconds_left != null) {
+            const left = document.createElement("span");
+            left.className = "js-left";
+            box.append(document.createTextNode(" ⏱ "), left);
+          }
+          note.appendChild(box);
+          addAction("🏢 Мої бізнеси", "gold", () => $("my-props-card").scrollIntoView({ behavior: "smooth" }));
+          addAction("💀 Банкрутство", "secondary", () => {
+            if (window.confirm("Оголосити банкрутство? Ти вибуваєш з гри.")) doAction("resign");
+          });
+        } else {
+          const names = Object.keys(debts).map((id) => (room.players.find((p) => p.id === id) || {}).name).join(", ");
+          note.textContent = "⏳ " + names + " розраховується з боргом. Зачекай.";
+          addAction("⏳ Чекаємо", "waiting", null, true);
+        }
+        return;
+      }
       if (game.trade) {
         const t = game.trade;
         const from = room.players.find((p) => p.id === t.from);
@@ -617,6 +689,7 @@
           note.textContent = "Ти на податковій перевірці: викинь дубль або заплати " + game.check_fee + CUR + ".";
           addAction("🎲 Дубль? (" + (used + 1) + " з " + game.check_attempts + ")", "gold", "roll");
           addAction("Заплатити " + game.check_fee + CUR, "secondary", "pay_check");
+          if (((game.held || {})[me] || {}).c_pass) addAction("🎫 Пропуск", "secondary", "use_pass");
         } else {
           note.textContent = game.extra_roll ? "Дубль! Кидай ще раз." : "Твій хід! Кидай кубики.";
           addAction(game.extra_roll ? "🎲 Кинути ще раз" : "🎲 Кинути кубики", "gold", "roll");
@@ -643,7 +716,14 @@
 
     // ---------- Розширення і застава: ті самі правила, що й на сервері ----------
     const lvlOf = (game, pos) => (game.level || {})[String(pos)] || 0;
-    const isMortgaged = (game, pos) => (game.mortgaged || []).includes(pos);
+    const isMortgaged = (game, pos) => String(pos) in (game.mortgaged || {});
+    const mortgageOf = (game, pos) => (game.mortgaged || {})[String(pos)];
+    // Застава: 55% від ціни + вкладеного в розширення
+    const mortgageAmount = (game, cell) =>
+      Math.ceil((cell.price + (cell.step || 0) * lvlOf(game, cell.pos)) * board.mortgage_rate - 1e-9);
+    const hasDiscount = (game) => !!((game.held || {})[me] || {}).c_discount;
+    const stepCost = (game, cell) => (hasDiscount(game) ? Math.floor(cell.step / 2) : cell.step);
+    const inDebt = (game) => !!(game.debts || {})[me];
     const groupOf = (group) => board.cells.filter((c) => c.group === group).map((c) => c.pos);
     const ownsGroup = (game, pid, group) =>
       groupOf(group).every((p) => (game.owner || {})[String(p)] === pid);
@@ -657,7 +737,7 @@
       const max = board.levels.length;
       if (lvl >= max) return "Тут уже Corporation";
       if (lvl > Math.min(...group.map((p) => lvlOf(game, p)))) return "Розширюй групу рівномірно: спершу інші клітинки";
-      if (game.money[me] < cell.step) return "Не вистачає грошей: потрібно " + cell.step + CUR;
+      if (game.money[me] < stepCost(game, cell)) return "Не вистачає грошей: потрібно " + stepCost(game, cell) + CUR;
       if (game.licenses) {
         const corp = lvl + 1 === max;
         if (game.licenses[corp ? "corporation" : "expansion"] < 1) {
@@ -668,6 +748,7 @@
     }
 
     function sellWhy(game, cell) {
+      if (isMortgaged(game, cell.pos)) return "Фірма в заставі — спершу викупи її";
       const lvl = lvlOf(game, cell.pos);
       const group = groupOf(cell.group);
       if (lvl < Math.max(...group.map((p) => lvlOf(game, p)))) return "Продавай рівномірно: спершу з інших клітинок групи";
@@ -679,9 +760,6 @@
     }
 
     function mortgageWhy(game, cell) {
-      if (cell.type === "business" && groupOf(cell.group).some((p) => lvlOf(game, p))) {
-        return "Спершу продай розширення в цій групі";
-      }
       return "";
     }
 
@@ -699,7 +777,7 @@
 
     function levelText(game, cell, pid) {
       pid = pid || me;
-      if (isMortgaged(game, cell.pos)) return "🔒 у заставі";
+      if (isMortgaged(game, cell.pos)) return "🔒 застава до кола " + mortgageOf(game, cell.pos).until;
       const lvl = lvlOf(game, cell.pos);
       if (lvl) return LEVEL_LABELS[board.levels[lvl - 1]];
       if (cell.type === "business") return ownsGroup(game, pid, cell.group) ? "уся група ✓" : "без розширень";
@@ -763,7 +841,9 @@
     let countdown = null;
     function startCountdown(game) {
       // Аукціон і обмін мають свій час; інакше — час на хід
-      const timed = game.auction || game.trade;
+      const myDebt = (game.debts || {})[me];
+      const anyDebt = Object.values(game.debts || {}).find((d) => d.seconds_left != null);
+      const timed = game.auction || game.trade || myDebt || anyDebt;
       const secs = timed ? timed.seconds_left : game.seconds_left;
       deadlineAt = secs != null ? Date.now() + secs * 1000 : 0;
       if (countdown) clearInterval(countdown);
@@ -796,8 +876,8 @@
         if (!p) return;
         const li = playerItem(p, room);
         const cap = document.createElement("span");
-        cap.className = "money";
-        cap.textContent = "капітал " + r.capital + CUR;
+        cap.className = "money" + (r.bankrupt ? " negative" : "");
+        cap.textContent = r.bankrupt ? "💀 банкрут" : "капітал " + r.capital + CUR;
         li.appendChild(cap);
         list.appendChild(li);
       });
@@ -848,7 +928,8 @@
         addRow(table, "Оренда", cell.rents[0] + CUR);
         addRow(table, "Уся група", cell.rents[0] * 2 + CUR);
         board.levels.forEach((lvl, i) => addRow(table, LEVEL_LABELS[lvl], cell.rents[i + 1] + CUR));
-        $("sheet-note").textContent = "Розширювати можна, коли вся група твоя і жодна її клітинка не в заставі. Будуй рівномірно по групі.";
+        $("sheet-note").textContent = "Розширювати можна, коли вся група твоя і жодна її клітинка не в заставі. Будуй рівномірно по групі. " +
+          "Застава: банк дає 55% від ціни й розширень; викупити за ту саму суму можна протягом кола, інакше фірма йде банку. Оренда за фірму в заставі йде.";
       } else if (cell.type === "transport") {
         addRow(table, "Ціна", cell.price + CUR);
         board.transport_rent.forEach((r, i) =>
@@ -868,7 +949,7 @@
       } else if (cell.type === "event") {
         $("sheet-note").textContent = "Візьми картку з колоди «Економічні події».";
       } else if (cell.type === "check") {
-        $("sheet-note").textContent = "Звичайна зупинка безпечна. Хто відправлений сюди, виходить, заплативши 50 $ або викинувши дубль (3 спроби).";
+        $("sheet-note").textContent = "Звичайна зупинка безпечна. Хто відправлений сюди, виходить: заплативши 50 $, картою «Пропуск перевірки» або викинувши дубль (3 спроби).";
       } else if (cell.type === "forum") {
         $("sheet-note").textContent = "Безпечна зупинка: без виплат і штрафів.";
       } else if (cell.type === "go_to_check") {
@@ -882,8 +963,12 @@
       actionsEl.textContent = "";
       $("sheet-error").textContent = "";
       if (["business", "transport", "utility"].includes(cell.type)) {
-        addRow(table, "Застава банку", "+" + cell.mortgage + CUR);
-        addRow(table, "Викуп із застави", cell.redeem + CUR);
+        const m = game && mortgageOf(game, pos);
+        if (m) {
+          addRow(table, "У заставі", m.amount + CUR + " · викуп до кола " + m.until);
+        } else {
+          addRow(table, "Застава банку (55%)", "+" + (game ? mortgageAmount(game, cell) : cell.mortgage) + CUR);
+        }
         const ownerId = game && game.owner ? game.owner[String(pos)] : null;
         const owner = ownerId && room.players.find((p) => p.id === ownerId);
         addRow(table, "Власник", owner ? owner.name + (owner.id === me ? " (ти)" : "") : "банк (вільна)");
@@ -921,17 +1006,19 @@
       const myTurn = game.current === me;
       const pos = cell.pos;
       const box = $("sheet-actions");
-      if (!myTurn) {
+      const debt = inDebt(game);
+      if (!myTurn && !debt) {
         const p = document.createElement("p");
         p.className = "why";
         p.textContent = "Розширювати, закладати й викупляти можна під час свого ходу.";
         box.appendChild(p);
       }
-      const locked = !myTurn;
+      const locked = !myTurn && !debt;
       const lvl = lvlOf(game, pos);
       if (cell.type === "business" && !isMortgaged(game, pos)) {
         if (lvl < board.levels.length) {
-          sheetButton("🏗 Побудувати " + LEVEL_LABELS[board.levels[lvl]] + " за " + cell.step + CUR,
+          sheetButton("🏗 Побудувати " + LEVEL_LABELS[board.levels[lvl]] + " за " + stepCost(game, cell) + CUR +
+            (hasDiscount(game) ? " (знижка 50%)" : ""),
             "gold", "build", pos, buildWhy(game, cell), locked);
         }
         if (lvl > 0) {
@@ -940,10 +1027,11 @@
         }
       }
       if (isMortgaged(game, pos)) {
-        const why = game.money[me] < cell.redeem ? "Не вистачає грошей: потрібно " + cell.redeem + CUR : "";
-        sheetButton("🔓 Викупити за " + cell.redeem + CUR, "gold", "redeem", pos, why, locked);
+        const m = mortgageOf(game, pos);
+        const why = game.money[me] < m.amount ? "Не вистачає грошей: потрібно " + m.amount + CUR : "";
+        sheetButton("🔓 Викупити за " + m.amount + CUR, "gold", "redeem", pos, why, locked);
       } else {
-        sheetButton("🏦 Закласти банку (+" + cell.mortgage + CUR + ")", "secondary", "mortgage", pos,
+        sheetButton("🏦 Закласти банку (+" + mortgageAmount(game, cell) + CUR + ")", "secondary", "mortgage", pos,
           mortgageWhy(game, cell), locked);
       }
     }
@@ -965,7 +1053,10 @@
         .sort((x, y) => x.pos - y.pos);
     }
 
-    const tradeFee = (cell) => Math.ceil(cell.mortgage * (latestRoom.game.trade_fee_rate || 0.1) - 1e-9);
+    const tradeFee = (cell) => {
+      const m = mortgageOf(latestRoom.game, cell.pos);
+      return m ? Math.ceil(m.amount * (latestRoom.game.trade_fee_rate || 0.1) - 1e-9) : 0;
+    };
     const cellLabel = (game, cell) => (cell.icon ? cell.icon + " " : "") + cell.name +
       (isMortgaged(game, cell.pos) ? " 🔒" : "");
 
@@ -1199,6 +1290,10 @@
     $("sheet-close").addEventListener("click", closeCell);
     $("cell-sheet").addEventListener("click", (e) => { if (e.target.id === "cell-sheet") closeCell(); });
     $("trade-sheet").addEventListener("click", (e) => { if (e.target.id === "trade-sheet") closeTrade(); });
+    $("card-pop").addEventListener("click", () => show($("card-pop"), false));
+    $("resign-btn").addEventListener("click", () => {
+      if (window.confirm("Вийти з гри? Ти станеш банкрутом, а твої фірми повернуться в банк.")) doAction("resign");
+    });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCell(); closeTrade(); } });
 
     async function showJoin() {
