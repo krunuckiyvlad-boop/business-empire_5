@@ -289,6 +289,19 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .cell-start, .cell-check, .cell-forum, .cell-go_to_check { background: var(--paper-2); }
 .cell-tax, .cell-fine { background: #fdecec; }
 .cell-chance, .cell-event { background: #f4f0ff; }
+/* Клітинки групи: легкий колір групи і кольорова рамка знизу */
+.cell.has-group {
+  background: color-mix(in srgb, var(--g) 22%, var(--paper));
+  box-shadow: inset 0 -3px 0 var(--g);
+}
+.cell.has-group .stripe { height: 26%; }
+/* Підсвітка групи при відкритій картці */
+.board.focus-group .cell { opacity: 0.3; transition: opacity 0.15s; }
+.board.focus-group .cell.in-group {
+  opacity: 1;
+  box-shadow: inset 0 0 0 3px var(--g), 0 0 10px var(--g);
+  z-index: 1;
+}
 .cell.active-cell { box-shadow: inset 0 0 0 2px var(--gold); background: #fff7d6; }
 .cell .tokens {
   position: absolute;
@@ -406,12 +419,12 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.12);
 }
 .sheet-body {
   width: 100%;
   max-width: 480px;
-  max-height: 85vh;
+  max-height: 52vh;   /* поле над карткою лишається видимим */
   overflow-y: auto;
   background: var(--paper);
   border-radius: 18px 18px 0 0;
@@ -421,6 +434,9 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 }
 @keyframes slide-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .sheet-stripe {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 -18px 14px;
   padding: 14px 18px;
   border-radius: 18px 18px 0 0;
@@ -432,7 +448,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
 .sheet-body h2 { margin: 0; }
 .sheet-body .hint { margin-bottom: 10px; }
 .rents { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-.rents th, .rents td { padding: 9px 4px; border-bottom: 1px dashed var(--paper-line); }
+.rents th, .rents td { padding: 6px 4px; border-bottom: 1px dashed var(--paper-line); }
 .rents th { text-align: left; font-weight: 400; color: var(--ink-soft); }
 .rents td { text-align: right; font-weight: 700; white-space: nowrap; }
 
@@ -465,7 +481,7 @@ h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 700; }
   .cell .stripe { font-size: 11px; }
   .token { width: 14px; height: 14px; }
   .tap-hint { font-size: 0.95rem; }
-  .sheet { align-items: center; }
-  .sheet-body { border-radius: 18px; max-width: 440px; }
+  .sheet { align-items: center; justify-content: flex-end; padding-right: 40px; }
+  .sheet-body { border-radius: 18px; max-width: 440px; max-height: 85vh; }
   .sheet-stripe { border-radius: 18px 18px 0 0; }
 }
