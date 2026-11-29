@@ -17,7 +17,7 @@ from flask_socketio import SocketIO, emit
 from flask_socketio import join_room as sio_join_room
 from flask_socketio import leave_room as sio_leave_room
 
-from game import LobbyError, RoomManager, is_valid_room_code
+from game import MODES, LobbyError, RoomManager, board_data, is_valid_room_code
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -226,6 +226,13 @@ def register_routes(app):
         if not is_valid_room_code(code):
             abort(404)
         return render_template("index.html", page="game", room_code=code)
+
+    @app.get("/api/board/<mode>")
+    def board(mode):
+        """Клітинки поля для браузера (однакові для всіх кімнат цього режиму)."""
+        if mode not in MODES:
+            abort(404)
+        return jsonify(board_data(mode))
 
     @app.get("/health")
     def health():
