@@ -269,7 +269,7 @@ def skip_buy(room, pid):
     """Не купувати й усім сказати «пас» на аукціоні."""
     room.decline(pid)
     for p in room.turn_order:
-        if room.auction:
+        if room.auction and p not in room.auction["passed"]:
             room.pass_bid(p)
 
 
@@ -307,8 +307,9 @@ def test_group_doubles_rent_and_transport_count():
 def test_pass_start_and_three_doubles():
     mgr, room, (a, b) = started()
     room.position[a] = 38
-    room.roll(a, dice=(2, 3))              # 38 + 5 → 3, проходить старт
-    assert room.position[a] == 3 and room.money[a] == 1500 + 150
+    room.roll(a, dice=(1, 3))              # 38 + 4 → 2, проходить старт
+    assert room.position[a] == 2 and room.money[a] == 1500 + 150
+    skip_buy(room, a)
     room.end_turn(a)
     room.roll(b, dice=(1, 1))
     if room.phase == PH_BUY:
@@ -408,17 +409,16 @@ def test_quick_mode_no_license_limit():
 def test_mortgage_and_redeem():
     mgr, room, (a, b) = started()
     own_brown(room, a)
-    room.build(a, 2)
-    with pytest.raises(GameError, match="продай"):
-        room.mortgage(a, 4)
-    room.sell(a, 2)
-    room.mortgage(a, 4)
-    assert 4 in room.mortgaged and room.money[a] == 1500 - 40 + 20 + 40
-    assert room.rent_for(4, 7) == 0
+    room.build(a, 2)                        # Продуктова крамниця 70 + розширення 40
+    room.mortgage(a, 2)                     # 55% від 110 = 61 (з розширеннями)
+    assert room.mortgaged[2]["amount"] == 61 and room.money[a] == 1500 - 40 + 61
+    assert room.rent_for(2, 7) == 70        # оренда за фірму в заставі йде
     with pytest.raises(GameError, match="застав"):
-        room.build(a, 2)
-    room.redeem(a, 4)                       # 55% від 80 = 44
-    assert 4 not in room.mortgaged and room.money[a] == 1500 - 40 + 20 + 40 - 44
+        room.build(a, 4)
+    with pytest.raises(GameError, match="застав"):
+        room.sell(a, 2)
+    room.redeem(a, 2)                       # викуп — та сама сума
+    assert 2 not in room.mortgaged and room.money[a] == 1500 - 40
 
 
 def test_cell_actions_only_own_cells_and_turn():
@@ -437,13 +437,16 @@ def test_cell_actions_only_own_cells_and_turn():
     assert room.level[2] == 1
 
 
-def test_landing_on_mortgaged_pays_nothing():
+def test_mortgage_expires_after_one_round():
     mgr, room, (a, b) = started()
-    room.owner[5 + 1] = b                   # Автоперевізник, клітинка 6
-    room.mortgaged.add(6)
-    money = room.money[a]
-    room.roll(a, dice=(2, 3))               # 1 + 5 = 6
-    assert room.money[a] == money
+    room.owner[6] = a                       # Автоперевізник
+    room.mortgage(a, 6)
+    room.phase = PH_END; room.end_turn(a)   # кінець мого ходу в колі 1 — ще моя
+    assert room.owner[6] == a
+    room.phase = PH_END; room.end_turn(b)
+    assert room.round == 2 and room.current_id() == a and room.owner[6] == a
+    room.phase = PH_END; room.end_turn(a)   # кінець мого ходу в колі 2 — фірма йде банку
+    assert 6 not in room.owner and 6 not in room.mortgaged
 
 
 def test_capital_counts_levels_and_mortgage():
@@ -453,51 +456,57 @@ def test_capital_counts_levels_and_mortgage():
     room.mortgage_error(a, 4)
     base = room.money[a]
     assert room.capital(a) == base + 70 + 80 + 40
-    room.sell(a, 2); room.mortgage(a, 4)
-    assert room.capital(a) == room.money[a] + 70 + 40
+    room.mortgage(a, 4)                     # 55% від 80 = 44
+    assert room.capital(a) == room.money[a] + 70 + 40 + 80 - 44
 
 
 # ---------- Етап 7: аукціон і обмін ----------
 
 def test_auction_highest_bid_wins():
-    mgr, room, (a, b) = started()
-    room.roll(a, dice=(2, 4))               # 7, Супермаркет 110
+    mgr, room, (a, b, c) = started(players=3)
+    room.roll(a, dice=(2, 4))               # 7, Супермаркет 110 → старт 55
     room.decline(a)
-    assert room.phase == "auction" and room.deadline == 0
-    room.bid(b, 10)
+    assert room.phase == "auction" and room.deadline == 0 and room.auction["price"] == 55
+    with pytest.raises(GameError, match="відмовився"):
+        room.bid(a, 10)                      # хто відмовився — не ставить
+    room.bid(b, 0)                           # 55
     with pytest.raises(GameError, match="найвища"):
         room.bid(b, 10)
-    room.bid(a, 50)                          # 60
-    room.bid(b, 10)                          # 70
-    room.pass_bid(a)                         # лишився тільки лідер → продано
-    assert room.owner[7] == b and room.money[b] == 1500 - 70
+    with pytest.raises(GameError, match="ставка"):
+        room.bid(c, 0)                       # 0 — лише для першої ставки
+    room.bid(c, 50)                          # 105
+    room.bid(b, 10)                          # 115
+    room.pass_bid(c)                         # лишився тільки лідер → продано
+    assert room.owner[7] == b and room.money[b] == 1500 + room.bonus[b] - 115
     assert room.auction is None and room.phase == PH_END
 
 
-def test_auction_nobody_bids_and_timer():
+def test_auction_two_players_and_timer():
     mgr, room, (a, b) = started(timer=True)
     room.roll(a, dice=(2, 4))
     room.decline(a)
-    room.pass_bid(a); room.pass_bid(b)
+    room.pass_bid(b)                         # єдиний учасник сказав «пас»
     assert 7 not in room.owner and room.phase == PH_END and room.deadline > 0
     room.end_turn(a)
     room.roll(b, dice=(2, 4))
     mgr.act(room.code, b, "decline")
-    mgr.act(room.code, a, "bid", data={"step": 100})
-    with pytest.raises(GameError, match="ставка"):
-        mgr.act(room.code, b, "bid", data={"step": 7})
+    mgr.act(room.code, a, "bid", data={"step": 0})   # перша ставка одразу виграє: інших учасників немає
+    assert room.owner[7] == a and room.money[a] == 1500 - 55
+    room.end_turn(b)
+    room.roll(a, dice=(1, 1))                # 7 → 9, Гіпермаркет 120
+    room.decline(a)
     room.auction["deadline"] = 1
     assert mgr.tick(now=10) == [room]
-    assert room.owner[7] == a and room.money[a] == 1500 - 100
+    assert 9 not in room.owner
 
 
 def test_auction_needs_money():
     mgr, room, (a, b) = started()
     room.roll(a, dice=(2, 4))
     room.decline(a)
-    room.money[b] = 5
+    room.money[b] = 50
     with pytest.raises(GameError, match="грошей"):
-        room.bid(b, 10)
+        room.bid(b, 0)
 
 
 def test_trade_swap_cells_and_money():
@@ -522,12 +531,12 @@ def test_trade_mortgaged_fee_and_levels_blocked():
     with pytest.raises(GameError, match="розширення"):
         room.propose_trade(a, {"to": b, "give": [4], "get": []})
     room.sell(a, 2)
-    room.mortgaged.add(6)                    # Автоперевізник 200, застава 100 → збір 10
+    room.mortgaged[6] = {"amount": 110, "until": 2}   # Автоперевізник 200, застава 110 → збір 11
     room.propose_trade(a, {"to": b, "give": [], "get": [6], "give_money": 50})
     money_a = room.money[a]
     room.accept_trade(b)
     assert room.owner[6] == a and 6 in room.mortgaged
-    assert room.money[a] == money_a - 50 - 10
+    assert room.money[a] == money_a - 50 - 11
 
 
 def test_trade_decline_cancel_expire_and_limit():
@@ -549,3 +558,128 @@ def test_trade_decline_cancel_expire_and_limit():
         room.propose_trade(a, {"to": b, "give_money": 10})
     with pytest.raises(GameError, match="сума"):
         room.propose_trade(a, {"to": b, "give": [2], "give_money": -5})
+
+
+def test_skip_leaves_cell_in_bank():
+    mgr, room, (a, b) = started()
+    room.roll(a, dice=(2, 4))
+    mgr.act(room.code, a, "skip")
+    assert 7 not in room.owner and room.auction is None and room.phase == PH_END
+
+
+# ---------- Етап 8: картки, борги, банкрутство ----------
+
+def force_card(room, deck, card_id):
+    room.decks[deck].remove(card_id)
+    room.decks[deck].insert(0, card_id)
+
+
+def test_card_gain_and_held_pass():
+    mgr, room, (a, b) = started()
+    force_card(room, "chance", "c_invest")
+    room.roll(a, dice=(1, 1))               # 1 + 2 = 3, Можливість
+    assert room.money[a] == 1600 and room.last_card["text"].startswith("Інвестиції")
+    assert room.decks["chance"][-1] == "c_invest"
+    force_card(room, "chance", "c_pass")
+    room.position[a] = 1
+    room.roll(a, dice=(1, 1))               # дубль → ще раз, знову на 3
+    assert room.held[a]["c_pass"] == 1 and "c_pass" not in room.decks["chance"]
+    room._send_to_check(a); room.phase = PH_ROLL
+    room.use_pass(a)
+    assert a not in room.in_check and room.decks["chance"][-1] == "c_pass"
+
+
+def test_card_moves_and_partner():
+    mgr, room, (a, b) = started()
+    force_card(room, "chance", "c_logistics")
+    room.owner[6] = b
+    room.roll(a, dice=(1, 1))               # 3 → найближчий транспорт 6, подвійна оренда 120
+    assert room.position[a] == 6 and room.money[a] == 1500 - 120 and room.money[b] == 1500 + 120
+    room.phase = PH_END; room.end_turn(a)
+    force_card(room, "chance", "c_partner")
+    room.position[b] = 1
+    room.roll(b, dice=(1, 1))
+    assert room.money[a] == 1500 - 120 - 20
+
+
+def test_event_back_and_demand():
+    mgr, room, (a, b) = started()
+    force_card(room, "event", "e_demand_up")
+    room.owner[2] = a
+    room.roll(a, dice=(3, 4))               # 1 + 7 = 8, Економічна подія
+    assert room.rent_mod.get(a) == 1.25 and room.rent_for(2, 7) == 25
+    room.phase = PH_END; room.end_turn(a); room.phase = PH_END; room.end_turn(b)
+    assert a not in room.rent_mod           # діє до початку мого наступного ходу
+
+
+def test_debt_then_mortgage_clears_it():
+    mgr, room, (a, b) = started(timer=True)
+    room.owner[2] = a
+    room.money[a] = 30
+    room.roll(a, dice=(2, 2))               # 1 + 4 = 5, податок 150 → −120
+    room._settle()
+    assert a in room.debts and room.deadline == 0 and room.money[a] == -120
+    with pytest.raises(GameError, match="борг"):
+        room.roll(a, dice=(1, 2))
+    mgr.act(room.code, a, "mortgage", 2)   # +39
+    assert a in room.debts
+    room.owner[4] = a
+    room.money[a] = 0
+    room._settle()
+    assert a not in room.debts and room.deadline > 0
+
+
+def test_debt_timer_liquidates_then_bankrupt_to_player():
+    mgr, room, (a, b) = started(timer=True)
+    room.owner[2] = a; room.owner[4] = a
+    room.owner[40] = b; room.level[40] = 3
+    room.money[a] = 10
+    room.position[a] = 37
+    room.roll(a, dice=(1, 2))               # 37 + 3 = 40, оренда 1800
+    room._settle()
+    assert a in room.debts and room.debts[a]["creditor"] == b
+    money_b = room.money[b]
+    room.debts[a]["deadline"] = 1
+    mgr.tick(now=10)
+    assert a in room.out and room.status == "finished"   # двоє — гра завершена
+    assert room.owner[2] == b and room.owner[4] == b
+    assert room.result["winners"] == [b]
+
+
+def test_resign_to_bank_three_players():
+    mgr, room, (a, b, c) = started(players=3)
+    room.owner[2] = a; room.level[2] = 1; room.owner[4] = a; room.level[4] = 1
+    room.licenses["expansion"] -= 2
+    mgr.act(room.code, a, "resign")
+    assert a in room.out and 2 not in room.owner and room.licenses["expansion"] == 16
+    assert room.current_id() == b and room.status == "playing"
+    room.phase = PH_END; room.end_turn(b); room.phase = PH_END; room.end_turn(c)
+    assert room.current_id() == b and room.round == 2   # банкрут пропускається
+
+
+# ---------- Етап 9: збереження в базі ----------
+
+def test_room_saved_and_restored(tmp_path):
+    from app import Storage
+    store = Storage("", str(tmp_path / "rooms.db"))
+    store.init()
+    mgr = RoomManager(store=store)
+    room, host = mgr.create_room("Оля", STANDARD, 1500, True)
+    mgr.join(room.code, "Ліза")
+    room = mgr.start(room.code, host.id)
+    a = room.current_id()
+    room.owner[2] = a
+    room.mortgage(a, 2)
+    mgr.act(room.code, a, "roll")
+    restored = RoomManager()
+    assert restored.load(store.load_all()) == 1
+    r2 = restored._get(room.code)
+    assert r2.owner == room.owner and r2.mortgaged == room.mortgaged and r2.money == room.money
+    assert r2.decks == room.decks and r2.position == room.position
+    assert all(not p.connected for p in r2.players) and r2.deadline > 0
+    _, again = restored.resume(room.code, host.token)
+    assert again.id == host.id and again.connected
+    m3 = RoomManager(store=store)
+    lobby, h3 = m3.create_room("Іра", QUICK, 800, False)
+    m3.leave(lobby.code, h3.id)
+    assert {r.code for r in store.load_all()} == {room.code}
