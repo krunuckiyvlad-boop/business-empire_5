@@ -10,6 +10,7 @@ import functools
 import os
 import sqlite3
 import threading
+import time
 from contextlib import closing
 
 from flask import Flask, abort, current_app, g, jsonify, render_template, request
@@ -197,6 +198,36 @@ def on_start_game(data):
     return _ok()
 
 
+@socketio.on("game_action")
+@lobby_action
+def on_game_action(data):
+    """Хід гравця: roll, pay_check, buy, decline, end_turn."""
+    code, player_id = _current()
+    room = rooms.act(code, player_id, data.get("action"))
+    _broadcast(room)
+    return _ok()
+
+
+# Таймер ходу: раз на секунду перевіряє, чи не вийшов у когось час.
+_timer_started = False
+_timer_lock = threading.Lock()
+
+
+def _timer_loop():
+    while True:
+        socketio.sleep(1)
+        for room in rooms.tick(time.time()):
+            _broadcast(room)
+
+
+def start_timer():
+    global _timer_started
+    with _timer_lock:
+        if not _timer_started:
+            _timer_started = True
+            socketio.start_background_task(_timer_loop)
+
+
 @socketio.on("disconnect")
 def on_disconnect(*args):
     with sessions_lock:
@@ -252,6 +283,8 @@ def create_app(config_class=Config):
         cors_allowed_origins=app.config["CORS_ORIGINS"],
     )
     init_db(app)
+    if not app.config.get("TESTING"):
+        start_timer()
     return app
 
 
